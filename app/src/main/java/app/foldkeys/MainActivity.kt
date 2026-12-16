@@ -89,6 +89,10 @@ class MainActivity : Activity() {
     private var windows = false
     private var koreanKeys = true
     private var ownTyping = true
+    private var onlyApp = false
+    private val shortcuts = Shortcuts { TypingService.current?.currentInputConnection }
+    /** All keys down at the last change, as what they send. */
+    private var seen: Set<Int> = emptySet()
     private var speed = 1f
     private var reverseScroll = false
     private var vibrate = true
@@ -129,6 +133,7 @@ class MainActivity : Activity() {
         koreanKeys = saved.getBoolean("korean", true)
         if (!koreanKeys) TypingService.korean = false
         ownTyping = saved.getBoolean("own_typing", true)
+        onlyApp = ownTyping && saved.getBoolean("only_app", false)
         TypingService.correcting = saved.getBoolean("autocorrect", true)
         TypingService.capitals = saved.getBoolean("capitals", true)
         TypingService.periods = saved.getBoolean("periods", true)
@@ -265,8 +270,12 @@ class MainActivity : Activity() {
 
     private fun sendKeys() {
         val down = pressed + sticky.held
-        command.reports(sent, down).forEach { hid?.keyboard(it) }
-        sent = down
+        // What the keys are set to send goes to the app, but the keyboard's reports need to know them as drawn.
+        val names = down.associateBy(command::sent)
+        val left = shortcuts.take(names.keys, seen, onlyApp && !hasWindowFocus()).map(names::getValue).toSet()
+        seen = names.keys
+        if (left != sent) command.reports(sent, left).forEach { hid?.keyboard(it) }
+        sent = left
         val shifted = 0xE1 in down || 0xE5 in down
         if (shifted == shift) return
         shift = shifted

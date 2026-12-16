@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.os.Bundle
 import android.os.ParcelFileDescriptor.AutoCloseInputStream
 import android.os.ParcelFileDescriptor.AutoCloseOutputStream
+import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import kotlin.math.abs
 
@@ -31,6 +32,10 @@ class Harness : Instrumentation() {
         check(typed(q, shift = true, caps = true) == "q" to "ㅃ") { "both" }
         checkSticky()
         checkCommand()
+        val own = listOf(0, FN, CAPS_LOCK)
+        check((rows(false, false) + rows(true, true)).flatMap { it.keys }.flatMap { listOf(it.code, it.below?.code ?: 0) }.all { (androidKey(it) == null) == (it in own) }) { "keys for the app" }
+        check(androidKey(0x06) == KeyEvent.KEYCODE_C && androidKey(0x1E) == KeyEvent.KEYCODE_1 && androidKey(0x45) == KeyEvent.KEYCODE_F12) { "key codes" }
+        check(metaState(listOf(0xE7, 0xE1, 0x06)) == KeyEvent.META_META_ON or KeyEvent.META_META_RIGHT_ON or KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON) { "modifier state" }
         checkHangul()
         checkWords()
         val screen = Rect(0, 0, 1000, 2000)

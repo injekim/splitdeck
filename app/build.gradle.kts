@@ -7,8 +7,8 @@ android {
         applicationId = "app.foldkeys"
         minSdk = 33
         targetSdk = 37
-        versionCode = 12
-        versionName = "0.12"
+        versionCode = 13
+        versionName = "0.13"
         testInstrumentationRunner = "app.foldkeys.Harness"
     }
     // shortcut: signed with this Mac's debug key, use a real key before sharing the app with anyone.

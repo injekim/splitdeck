@@ -89,7 +89,7 @@ enum class Command(private vararg val swaps: Pair<Int, Int>) {
         return if (masked) listOf(old + 0xE4, old, new).map(::keyboardReport) else listOf(keyboardReport(new))
     }
 
-    private fun sent(code: Int) = swaps.toMap()[code] ?: code
+    fun sent(code: Int) = swaps.toMap()[code] ?: code
 
     private companion object { val META = setOf(0xE3, 0xE7) }
 }

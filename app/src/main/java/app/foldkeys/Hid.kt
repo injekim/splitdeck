@@ -10,6 +10,8 @@ import java.nio.ByteOrder
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
+const val KEYBOARD_NAME = "FoldKeys Keyboard"
+
 /**
  * A virtual keyboard and mouse, plugged in through Linux's /dev/uhid. Only the shell user may open
  * that, so [shell] runs the command as that user and returns its stdout and stdin. Closing stdin unplugs
@@ -26,7 +28,7 @@ class Hid(
 
     init {
         run {
-            keyboard = plug("FoldKeys Keyboard", 1, KEYBOARD_DESCRIPTOR)
+            keyboard = plug(KEYBOARD_NAME, 1, KEYBOARD_DESCRIPTOR)
             mouse = plug("FoldKeys Mouse", 2, MOUSE_DESCRIPTOR)
         }
     }
