@@ -1,0 +1,14 @@
+<resources>
+    <color name="space">#08090B</color>
+    <color name="case_top">#26292D</color>
+    <color name="case_bottom">#303338</color>
+    <color name="well">#212428</color>
+    <color name="well_edge">#383C42</color>
+    <color name="key">#0E1313</color>
+    <color name="key_pressed">#454D4D</color>
+    <color name="key_edge">#050707</color>
+    <color name="pad">#1D2024</color>
+    <color name="caps_light">#3DDC5B</color>
+    <color name="legend">#E6E6E6</color>
+    <color name="hint">#A8ABAB</color>
+</resources>

@@ -5,6 +5,10 @@ package app.foldkeys
  * click, a double tap locks it, another tap lets go. Holding a modifier with another key changes nothing.
  */
 class Sticky {
+    /** What a tap does: hold it for the next key, hold it until the next tap, or nothing. */
+    enum class Tap { NEXT, LOCK, HOLD }
+
+    var tap = Tap.NEXT
     private val latched = LinkedHashMap<Int, Long>()
     private val tapping = HashMap<Int, Long>()
     val locked = LinkedHashSet<Int>()
@@ -17,10 +21,11 @@ class Sticky {
             return
         }
         val start = tapping.remove(code) ?: return
-        if (now - start > TAP_MS) return
+        if (tap == Tap.HOLD || now - start > TAP_MS) return
         val latchedAt = latched.remove(code)
         when {
             locked.remove(code) -> {}
+            tap == Tap.LOCK -> locked += code
             latchedAt == null -> latched[code] = now
             start - latchedAt < DOUBLE_TAP_MS -> locked += code
         }

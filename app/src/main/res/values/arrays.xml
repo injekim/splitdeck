@@ -1,0 +1,20 @@
+<resources>
+    <string-array name="theme_names"><item>System</item><item>Dark</item><item>Light</item></string-array>
+    <!-- UiModeManager.MODE_NIGHT_AUTO, _YES and _NO. -->
+    <string-array name="theme_values"><item>0</item><item>2</item><item>1</item></string-array>
+    <string-array name="tap_names">
+        <item>Holds it for the next key, double tap locks it</item>
+        <item>Holds it until tapped again</item>
+        <item>Does nothing extra, like a normal keyboard</item>
+    </string-array>
+    <string-array name="tap_values"><item>NEXT</item><item>LOCK</item><item>HOLD</item></string-array>
+    <string-array name="command_names">
+        <item>Command / Windows</item>
+        <item>Command / Windows, but pressing it alone doesn\'t go to the home screen</item>
+        <item>Control, for shortcuts in Android apps</item>
+        <item>Option / Alt, and that key sends Command / Windows</item>
+    </string-array>
+    <string-array name="command_values"><item>COMMAND</item><item>QUIET</item><item>CONTROL</item><item>OPTION</item></string-array>
+    <string-array name="speed_names"><item>Slow</item><item>Normal</item><item>Fast</item><item>Very fast</item></string-array>
+    <string-array name="speed_values"><item>0.6</item><item>1</item><item>1.5</item><item>2.2</item></string-array>
+</resources>

@@ -1,0 +1,15 @@
+<resources>
+    <!-- Sampled from a photo of the white Magic Keyboard. -->
+    <color name="space">#BEC2C5</color>
+    <color name="case_top">#D2D5D8</color>
+    <color name="case_bottom">#ECEEF0</color>
+    <color name="well">#D3D6D9</color>
+    <color name="well_edge">#A9ACAF</color>
+    <color name="key">#F5F7F9</color>
+    <color name="key_pressed">#C9CDD1</color>
+    <color name="key_edge">#55585B</color>
+    <color name="pad">#E6E8EB</color>
+    <color name="caps_light">#1FAF43</color>
+    <color name="legend">#55585B</color>
+    <color name="hint">#73777A</color>
+</resources>

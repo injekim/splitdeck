@@ -20,9 +20,11 @@ class Harness : Instrumentation() {
     override fun onStart() {
         val report = keyboardReport(listOf(0xE0, 0xE3, 0x06))
         check(report.contentEquals(byteArrayOf(0b1001, 0, 6, 0, 0, 0, 0, 0))) { "control+command+C" }
-        check(ROWS.all { row -> abs(row.keys.sumOf { it.width.toDouble() } - ROW_WIDTH) < 0.001 }) { "key rows line up" }
+        check(keyboardReport(listOf(FN, 0x4A)).contentEquals(byteArrayOf(0, 0, 0x4A, 0, 0, 0, 0, 0))) { "fn is not sent" }
+        check((rows(false, true) + rows(true, false)).all { row -> abs(row.keys.sumOf { it.width.toDouble() } - ROW_WIDTH) < 0.001 }) { "key rows line up" }
 
         checkSticky()
+        checkCommand()
         val screen = Rect(0, 0, 1000, 2000)
         check(towardsOtherApp(Rect(0, 1010, 1000, 2000), screen) == Point(0, -1)) { "bottom half" }
         check(towardsOtherApp(Rect(0, 0, 1000, 990), screen) == Point(0, 1)) { "top half" }
@@ -36,12 +38,12 @@ class Harness : Instrumentation() {
 
     override fun callActivityOnStart(activity: Activity) {
         super.callActivityOnStart(activity)
+        if (activity !is MainActivity) return
         val shell = { command: String ->
             // It splits commands at spaces, so sh gets the script through stdin instead.
             val (output, input) = uiAutomation.executeShellCommandRw("sh")
             AutoCloseInputStream(output) to AutoCloseOutputStream(input).apply { write("$command\n".toByteArray()); flush() }
         }
-        activity as MainActivity
         activity.connected(Hid(shell, activity::showCapsLock) { error("virtual hardware lost") })
     }
 
@@ -64,5 +66,21 @@ class Harness : Instrumentation() {
         sticky.modifier(0xE3, true, true, 1000); sticky.modifier(0xE3, false, true, 2000)
         tap(0xE0, 3000, alone = false)
         check(sticky.held.isEmpty()) { "held, used or tapped during another key: not sticky" }
+        sticky.tap = Sticky.Tap.LOCK
+        tap(0xE3, 10_000); sticky.spend()
+        check(sticky.held == setOf(0xE3)) { "stays until tapped again" }
+        tap(0xE3, 11_000)
+        sticky.tap = Sticky.Tap.HOLD
+        tap(0xE3, 12_000)
+        check(sticky.held.isEmpty()) { "only while held" }
+    }
+
+    private fun checkCommand() {
+        fun Command.modifiers(before: List<Int>, after: List<Int>) = reports(before, after).map { it[0].toInt() }
+        check(Command.COMMAND.modifiers(listOf(0xE3), listOf()) == listOf(0)) { "command is left alone" }
+        check(Command.QUIET.modifiers(listOf(0xE3), listOf()) == listOf(0b11000, 0b1000, 0)) { "quiet command taps right control first" }
+        check(Command.CONTROL.modifiers(listOf(), listOf(0xE3, 0x06)) == listOf(1)) { "command sends control" }
+        check(Command.OPTION.modifiers(listOf(), listOf(0xE3)) == listOf(4)) { "command sends option" }
+        check(Command.OPTION.modifiers(listOf(), listOf(0xE2)) == listOf(8)) { "and option sends command" }
     }
 }

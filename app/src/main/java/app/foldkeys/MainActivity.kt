@@ -31,8 +31,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowInsets
+import android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+import android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
 import android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
 import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
@@ -68,10 +72,19 @@ class MainActivity : Activity() {
     private var wall: Point? = null
     private var heading = PointF(0f, -1f)
     private val remainder = FloatArray(3)
+    private lateinit var fit: Fit
     private lateinit var pad: Trackpad
     private lateinit var padWindow: PopupWindow
     private lateinit var padSpace: View
     private var imeHeight = 0
+    private var sent: Set<Int> = emptySet()
+    private var command = Command.COMMAND
+    private var windows = false
+    private var koreanKeys = true
+    private var speed = 1f
+    private var reverseScroll = false
+    private var vibrate = true
+    private var vibrateClick = true
 
     private val onLanguage = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) = showLanguage()
@@ -92,11 +105,25 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         window.clearFlags(FLAG_NOT_FOCUSABLE)
+        readPreferences()
         showStatus()
         for (setting in listOf(Settings.Secure.DEFAULT_INPUT_METHOD, "selected_input_method_subtype"))
             contentResolver.registerContentObserver(Settings.Secure.getUriFor(setting), false, onLanguage)
         showLanguage()
         Shizuku.addBinderReceivedListenerSticky(onShizukuStarted)
+    }
+
+    private fun readPreferences() {
+        val saved = getSharedPreferences("${packageName}_preferences", MODE_PRIVATE)
+        sticky.tap = Sticky.Tap.valueOf(saved.getString("tap", "NEXT")!!)
+        command = Command.valueOf(saved.getString("command", "COMMAND")!!)
+        windows = saved.getBoolean("windows", false)
+        koreanKeys = saved.getBoolean("korean", true)
+        speed = saved.getString("speed", "1")!!.toFloat()
+        reverseScroll = saved.getBoolean("reverse_scroll", false)
+        vibrate = saved.getBoolean("vibrate", true)
+        vibrateClick = saved.getBoolean("vibrate_click", true)
+        fit.requestLayout()
     }
 
     /** Unplugs the hardware so the normal on-screen keyboard comes back once this app is hidden. */
@@ -168,7 +195,7 @@ class MainActivity : Activity() {
         val length = hypot(dx, dy)
         if (length > 0) heading = PointF(dx / length, dy / length)
         val out = wall ?: Point()
-        mouse(if (dx * out.x < 0) 0f else dx, if (dy * out.y < 0) 0f else dy, 0f)
+        mouse(if (dx * out.x < 0) 0f else dx * speed, if (dy * out.y < 0) 0f else dy * speed, 0f)
     }
 
     private fun connect() {
@@ -208,7 +235,11 @@ class MainActivity : Activity() {
         if (if (down) pressed.add(code) else pressed.remove(code)) sendKeys()
     }
 
-    private fun sendKeys() = hid?.keyboard(keyboardReport(pressed + sticky.held))
+    private fun sendKeys() {
+        val down = pressed + sticky.held
+        command.reports(sent, down).forEach { hid?.keyboard(it) }
+        sent = down
+    }
 
     private fun spendSticky() {
         if (sticky.spend()) sendKeys()
@@ -236,13 +267,14 @@ class MainActivity : Activity() {
         val (large, small) = if (korean) key.hint to key.label else key.label to key.hint
         return SpannableStringBuilder(large).apply {
             append(" $small", RelativeSizeSpan(0.65f), SPAN_EXCLUSIVE_EXCLUSIVE)
-            setSpan(ForegroundColorSpan(HINT), large.length, length, SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(ForegroundColorSpan(getColor(R.color.hint)), large.length, length, SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
 
     private fun button(bit: Int, down: Boolean) {
         buttons = if (down) buttons or bit else buttons and bit.inv()
         mouse(0f, 0f, 0f)
+        if (down && vibrateClick) pad.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS)
         if (down) sticky.used() else spendSticky()
     }
 
@@ -262,7 +294,7 @@ class MainActivity : Activity() {
         pressed.clear()
         sticky.clear()
         buttons = 0
-        hid?.keyboard(ByteArray(8))
+        sendKeys()
         hid?.mouse(ByteArray(4))
     }
 
@@ -272,7 +304,7 @@ class MainActivity : Activity() {
             move = ::movePointer,
             scroll = { dy ->
                 sticky.used()
-                mouse(0f, 0f, dy / dp(SCROLL_STEP_DP))
+                mouse(0f, 0f, (if (reverseScroll) -dy else dy) / dp(SCROLL_STEP_DP))
             },
             click = { bit ->
                 if (hid == null) fixStatus() else {
@@ -284,13 +316,11 @@ class MainActivity : Activity() {
         )
         pad.gravity = Gravity.CENTER
         pad.setAutoSizeTextTypeUniformWithConfiguration(5, 13, 1, COMPLEX_UNIT_DIP)
-        pad.style(PAD, PAD)
         pad.setOnHoverListener { _, e -> guardPointer(e, onPad = true) }
         // Its own window: Android cancels a finger's gesture when the mouse pointer enters the same window.
         padWindow = PopupWindow(pad).apply { isTouchModal = false; isClippingEnabled = false }
-        return Fit().apply {
-            fitsSystemWindows = true
-        }
+        fit = Fit().apply { fitsSystemWindows = true }
+        return fit
     }
 
     /** Keyboard and trackpad at their design size. [compact] has larger, shorter labels, for when it is shown small. */
@@ -299,14 +329,24 @@ class MainActivity : Activity() {
         letterKeys.clear()
         val keyboard = column().apply {
             setPadding(dp(3f), dp(3f), dp(3f), dp(3f))
-            background = shape(ColorStateList.valueOf(WELL), WELL_EDGE, 10f)
-            ROWS.forEach { row -> addRow(row.height, row.keys.map { keyView(it, row.height < 1f, compact) to it.width }) }
+            background = shape(ColorStateList.valueOf(getColor(R.color.well)), getColor(R.color.well_edge), 10f)
+            rows(windows, koreanKeys).forEach { row -> addRow(row.height, row.keys.map { keyView(it, row.height < 1f, compact) to it.width }) }
         }
         padSpace = View(this)
         return column().apply {
             addView(keyboard, LinearLayout.LayoutParams(MATCH_PARENT, 0, KEY_ROWS).apply { setMargins(dp(6f), dp(6f), dp(6f), dp(2f)) })
-            addRow(PAD_ROWS, listOf(View(context) to 4.6f, padSpace to PAD_WIDTH, View(context) to 4.6f))
+            addRow(PAD_ROWS, listOf(View(context) to 4.6f, padSpace to PAD_WIDTH, FrameLayout(context).apply { addView(gear()) } to 4.6f))
         }
+    }
+
+    private fun gear() = ImageView(this).apply {
+        setImageDrawable(getDrawable(R.drawable.gear))
+        contentDescription = "Preferences"
+        alpha = 0.4f
+        scaleType = ImageView.ScaleType.CENTER
+        setOnClickListener { startActivity(Intent(context, SettingsActivity::class.java)) }
+        isFocusable = false // Or our own hardware could press it.
+        layoutParams = FrameLayout.LayoutParams(dp(48f), dp(48f), Gravity.TOP or Gravity.END)
     }
 
     /** Scales the whole deck, so labels and gaps too, to the largest size that fits, and sits it at the bottom. */
@@ -321,6 +361,12 @@ class MainActivity : Activity() {
             imeHeight = insets.getInsets(WindowInsets.Type.ime()).bottom
             post { placePad(scale) }
             return super.onApplyWindowInsets(insets)
+        }
+
+        /** Light or dark may have changed. */
+        override fun onConfigurationChanged(config: android.content.res.Configuration) {
+            super.onConfigurationChanged(config)
+            requestLayout()
         }
 
         override fun onMeasure(widthSpec: Int, heightSpec: Int) {
@@ -340,12 +386,16 @@ class MainActivity : Activity() {
             val height = dp(KEY_DP * (keyRows + padRows) + 14f)
             scale = minOf(spaceX / width, spaceY / height).coerceAtLeast(0.1f)
             val compact = scale < COMPACT_BELOW
-            val form = compact to resources.displayMetrics.density
+            val night = resources.configuration.isNightModeActive
+            val form = listOf(compact, night, windows, koreanKeys, resources.displayMetrics.density)
             if (form != built) {
                 built = form
                 releaseAll() // The keys being held are about to go.
                 removeAllViews()
                 addView(buildDeck(compact))
+                pad.style(getColor(R.color.pad), getColor(R.color.pad))
+                val darkIcons = APPEARANCE_LIGHT_NAVIGATION_BARS or APPEARANCE_LIGHT_STATUS_BARS
+                window.insetsController?.setSystemBarsAppearance(if (night) 0 else darkIcons, darkIcons)
                 showSticky()
                 showCapsLock(capsLock)
             }
@@ -367,8 +417,8 @@ class MainActivity : Activity() {
             post { placePad(scale) }
             // Space left above the keyboard fades to black, the more of it the darker.
             val empty = (y.toFloat() / height).coerceIn(0f, 1f)
-            val top = ArgbEvaluator().evaluate((empty * 3).coerceAtMost(1f), CASE_TOP, SPACE) as Int
-            case.setColors(intArrayOf(top, CASE_TOP, CASE_BOTTOM), floatArrayOf(0f, empty, 1f))
+            val top = ArgbEvaluator().evaluate((empty * 3).coerceAtMost(1f), getColor(R.color.case_top), getColor(R.color.space)) as Int
+            case.setColors(intArrayOf(top, getColor(R.color.case_top), getColor(R.color.case_bottom)), floatArrayOf(0f, empty, 1f))
         }
     }
 
@@ -420,22 +470,24 @@ class MainActivity : Activity() {
         }
         contentDescription = key.name
         // Fixed to the key, not the font-size setting: larger text would be cut off.
-        val size = if (small || corner) 11f to 15f else if (twoLines) 15f to 17f else 18f to 23f
+        val size = if (label.length > 8) 11f to 12f else if (small || corner) 11f to 15f else if (twoLines) 15f to 17f else 18f to 23f
         setTextSize(COMPLEX_UNIT_DIP, if (compact) size.second else size.first)
         if (twoLines) setLineSpacing(dp(if (corner) 7f else if (compact) 0f else 3f).toFloat(), 1f)
         maxLines = if (twoLines) 2 else 1
         gravity = if (!corner) Gravity.CENTER else Gravity.BOTTOM or if (key.side < 0) Gravity.START else Gravity.END
-        style(KEY, KEY_PRESSED)
+        style(getColor(R.color.key), getColor(R.color.key_pressed))
         if (!corner) setPadding(0, 0, 0, 0)
         val isModifier = key.code >= FIRST_MODIFIER
         if (isModifier) modifierKeys[key.code] = this
         if (key.code == CAPS_LOCK) capsKey = this
         if (key.hint.isNotEmpty()) letterKeys[key] = this
+        var code = key.code
         holdable { down ->
             if (isModifier) sticky.modifier(key.code, down, pressed.all { it >= FIRST_MODIFIER }, SystemClock.uptimeMillis())
             else if (down) sticky.used()
             key.modifier?.let { press(it, down) }
-            press(key.code, down)
+            if (down) code = FN_KEYS[key.code].takeIf { FN in pressed + sticky.held } ?: key.code // Let go of what was pressed.
+            press(code, down)
             if (isModifier) showSticky() else if (!down) spendSticky()
         }
     }
@@ -449,7 +501,7 @@ class MainActivity : Activity() {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     v.isPressed = true
-                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS)
+                    if (vibrate) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS)
                     set(true)
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -462,19 +514,19 @@ class MainActivity : Activity() {
     }
 
     private fun TextView.style(fill: Int, pressed: Int) {
-        setTextColor(LEGEND)
+        setTextColor(getColor(R.color.legend))
         includeFontPadding = false
         setPadding(dp(6f), dp(5f), dp(6f), dp(6f))
         background = shape(
             ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf(android.R.attr.state_activated), intArrayOf()),
                 intArrayOf(pressed, pressed, fill),
-            ), KEY_EDGE, 6f
+            ), getColor(R.color.key_edge), 6f
         )
     }
 
     /** The small green light in the caps lock key's corner. */
-    private fun light() = LayerDrawable(arrayOf(GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(LIGHT) })).apply {
+    private fun light() = LayerDrawable(arrayOf(GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(getColor(R.color.caps_light)) })).apply {
         setLayerGravity(0, Gravity.TOP or Gravity.START)
         setLayerSize(0, dp(5f), dp(5f))
         setLayerInset(0, dp(6f), dp(6f), dp(6f), 0)
@@ -489,18 +541,6 @@ class MainActivity : Activity() {
     private fun dp(value: Float) = (value * resources.displayMetrics.density).roundToInt()
 
     private companion object {
-        const val SPACE = 0xFF08090B.toInt()
-        const val CASE_TOP = 0xFF26292D.toInt()
-        const val CASE_BOTTOM = 0xFF303338.toInt()
-        const val WELL = 0xFF212428.toInt()
-        const val WELL_EDGE = 0xFF383C42.toInt()
-        const val KEY = 0xFF0E1313.toInt()
-        const val KEY_PRESSED = 0xFF454D4D.toInt()
-        const val KEY_EDGE = 0xFF050707.toInt()
-        const val PAD = 0xFF1D2024.toInt()
-        const val LIGHT = 0xFF3DDC5B.toInt()
-        const val LEGEND = 0xFFE6E6E6.toInt()
-        const val HINT = 0xFFA8ABAB.toInt()
         const val GAP = 2f
         const val PAD_ROWS = 3.2f
         const val PAD_WIDTH = 5.2f
@@ -509,7 +549,7 @@ class MainActivity : Activity() {
         const val KEY_DP = 56f
         const val COMPACT_BELOW = 0.72f
         const val MAX_PUSH = 10f
-        val KEY_ROWS = ROWS.sumOf { it.height.toDouble() }.toFloat()
+        val KEY_ROWS = rows(windows = false, korean = true).sumOf { it.height.toDouble() }.toFloat()
         const val SHIZUKU = "moe.shizuku.privileged.api"
         const val SCROLL_STEP_DP = 16f
         const val CLICK_MS = 30L
