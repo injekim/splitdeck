@@ -23,6 +23,11 @@ class Harness : Instrumentation() {
         check(keyboardReport(listOf(FN, 0x4A)).contentEquals(byteArrayOf(0, 0, 0x4A, 0, 0, 0, 0, 0))) { "fn is not sent" }
         check((rows(false, true) + rows(true, false)).all { row -> abs(row.keys.sumOf { it.width.toDouble() } - ROW_WIDTH) < 0.001 }) { "key rows line up" }
 
+        val q = rows(windows = false, korean = true)[2].keys[1]
+        check(typed(q, shift = false, caps = false) == "q" to "ㅂ") { "plain" }
+        check(typed(q, shift = true, caps = false) == "Q" to "ㅃ") { "shift" }
+        check(typed(q, shift = false, caps = true) == "Q" to "ㅂ") { "caps lock" }
+        check(typed(q, shift = true, caps = true) == "q" to "ㅃ") { "both" }
         checkSticky()
         checkCommand()
         val screen = Rect(0, 0, 1000, 2000)

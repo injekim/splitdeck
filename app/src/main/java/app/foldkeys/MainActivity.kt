@@ -10,6 +10,7 @@ import android.database.ContentObserver
 import android.graphics.Point
 import android.graphics.PointF
 import android.graphics.Rect
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.net.Uri
@@ -22,12 +23,14 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.util.TypedValue.COMPLEX_UNIT_DIP
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowInsets
@@ -64,7 +67,10 @@ class MainActivity : Activity() {
     private val pressed = LinkedHashSet<Int>()
     private val sticky = Sticky()
     private val modifierKeys = LinkedHashMap<Int, View>()
-    private val letterKeys = LinkedHashMap<Key, TextView>()
+    /** Letters and symbols, whose legends follow shift, caps lock and the language. */
+    private val legends = LinkedHashMap<Key, TextView>()
+    private val touchable = LinkedHashMap<View, (down: Boolean) -> Unit>()
+    private var shift = false
     private var korean = false
     private var capsKey: View? = null
     private var capsLock = false
@@ -239,6 +245,10 @@ class MainActivity : Activity() {
         val down = pressed + sticky.held
         command.reports(sent, down).forEach { hid?.keyboard(it) }
         sent = down
+        val shifted = 0xE1 in down || 0xE5 in down
+        if (shifted == shift) return
+        shift = shifted
+        showLegends()
     }
 
     private fun spendSticky() {
@@ -253,6 +263,7 @@ class MainActivity : Activity() {
 
     internal fun showCapsLock(on: Boolean) = runOnUiThread {
         capsLock = on
+        showLegends()
         capsKey?.foreground = if (on) light() else null
         capsKey?.stateDescription = if (on) "on" else "off"
     }
@@ -260,12 +271,22 @@ class MainActivity : Activity() {
     /** The letters being typed are the large ones. */
     private fun showLanguage() {
         korean = getSystemService(InputMethodManager::class.java).currentInputMethodSubtype?.languageTag?.startsWith("ko") == true
-        letterKeys.forEach { (key, view) -> view.text = letters(key) }
+        showLegends()
     }
 
-    private fun letters(key: Key): CharSequence {
-        val (large, small) = if (korean) key.hint to key.label else key.label to key.hint
+    private fun showLegends() = legends.forEach { (key, view) -> view.text = legend(key) }
+
+    private fun legend(key: Key): CharSequence {
+        if ('\n' in key.label) return SpannableStringBuilder(key.label).apply { // With shift the symbol stands out, else the two are alike.
+            val lesser = if (shift) 2 else 0
+            setSpan(RelativeSizeSpan(0.8f), lesser, lesser + 1, SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (shift) setSpan(ForegroundColorSpan(getColor(R.color.faded)), lesser, lesser + 1, SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (shift) setSpan(StyleSpan(Typeface.BOLD), 0, 1, SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        val (latin, hangul) = typed(key, shift, capsLock)
+        val (large, small) = if (korean && hangul.isNotEmpty()) hangul to latin else latin to hangul
         return SpannableStringBuilder(large).apply {
+            if (small.isEmpty()) return@apply
             append(" $small", RelativeSizeSpan(0.65f), SPAN_EXCLUSIVE_EXCLUSIVE)
             setSpan(ForegroundColorSpan(getColor(R.color.hint)), large.length, length, SPAN_EXCLUSIVE_EXCLUSIVE)
         }
@@ -326,7 +347,8 @@ class MainActivity : Activity() {
     /** Keyboard and trackpad at their design size. [compact] has larger, shorter labels, for when it is shown small. */
     private fun buildDeck(compact: Boolean): LinearLayout {
         modifierKeys.clear()
-        letterKeys.clear()
+        legends.clear()
+        touchable.clear()
         val keyboard = column().apply {
             setPadding(dp(3f), dp(3f), dp(3f), dp(3f))
             background = shape(ColorStateList.valueOf(getColor(R.color.well)), getColor(R.color.well_edge), 10f)
@@ -345,6 +367,12 @@ class MainActivity : Activity() {
         alpha = 0.4f
         scaleType = ImageView.ScaleType.CENTER
         setOnClickListener { startActivity(Intent(context, SettingsActivity::class.java)) }
+        var pressedAt = 0L
+        touchable[this] = { down -> // A quick tap by itself: palms rest here.
+            val now = SystemClock.uptimeMillis()
+            if (down) pressedAt = now
+            else if (fit.oneFinger && now - pressedAt < ViewConfiguration.getLongPressTimeout()) performClick()
+        }
         isFocusable = false // Or our own hardware could press it.
         layoutParams = FrameLayout.LayoutParams(dp(48f), dp(48f), Gravity.TOP or Gravity.END)
     }
@@ -355,12 +383,59 @@ class MainActivity : Activity() {
         private var scale = 1f
         /** A floating window has no swipe bar whose space would keep the trackpad off the edge. */
         private val bottomGap get() = maxOf(paddingBottom, dp(10f))
+        /** What each finger is on, by its id. Empty for one resting between or beside the keys. */
+        private val touched = HashMap<Int, View>()
+        /** No other finger has joined since the first one touched. */
+        var oneFinger = true
+            private set
         private val case = GradientDrawable().also { background = it }
 
         override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
             imeHeight = insets.getInsets(WindowInsets.Type.ime()).bottom
             post { placePad(scale) }
             return super.onApplyWindowInsets(insets)
+        }
+
+        /**
+         * Every finger is followed by itself. Android's own way sends the later ones wherever the first one
+         * went, so a palm beside the keys would swallow them, and one landing later would hold a key down.
+         */
+        override fun onInterceptTouchEvent(e: MotionEvent) = true
+
+        @SuppressLint("ClickableViewAccessibility") // The keys' click listeners are the accessible equivalent.
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            val id = e.getPointerId(e.actionIndex)
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) oneFinger = true else if (e.pointerCount > 1) oneFinger = false
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> keyAt(e.getX(e.actionIndex), e.getY(e.actionIndex))?.let {
+                    touched[id] = it
+                    it.isPressed = true
+                    touchable[it]?.invoke(true)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> letGo(id)
+                MotionEvent.ACTION_CANCEL -> touched.keys.toList().forEach(::letGo)
+            }
+            return true
+        }
+
+        private fun letGo(id: Int) {
+            val key = touched.remove(id) ?: return
+            key.isPressed = false
+            // Two fingers on one key hold it until both are gone. A rebuilt keyboard has let go already.
+            if (key !in touched.values) touchable[key]?.invoke(false)
+        }
+
+        /** The key there, or the nearest if that is the gap around it. */
+        private fun keyAt(x: Float, y: Float): View? {
+            val (left, top) = IntArray(2).also(::getLocationInWindow)
+            val at = IntArray(2)
+            fun distance(key: View): Float {
+                key.getLocationInWindow(at)
+                val dx = x - (at[0] - left)
+                val dy = y - (at[1] - top)
+                return hypot(dx - dx.coerceIn(0f, key.width * scale), dy - dy.coerceIn(0f, key.height * scale))
+            }
+            return touchable.keys.map { it to distance(it) }.minByOrNull { it.second }?.takeIf { it.second <= dp(GAP + 1) * scale }?.first
         }
 
         /** Light or dark may have changed. */
@@ -465,8 +540,10 @@ class MainActivity : Activity() {
         val label = if (symbolOnly) key.label.substringBefore('\n') else key.label
         val corner = key.side != 0 && !symbolOnly
         val twoLines = '\n' in label
-        text = if (key.hint.isNotEmpty()) letters(key) else SpannableStringBuilder(label).apply {
-            if (twoLines) setSpan(RelativeSizeSpan(if (corner) 1.3f else 0.8f), 0, 1, SPAN_EXCLUSIVE_EXCLUSIVE)
+        val follows = key.code in LETTERS || twoLines && !corner
+        if (follows) legends[key] = this
+        text = if (follows) legend(key) else SpannableStringBuilder(label).apply {
+            if (twoLines) setSpan(RelativeSizeSpan(1.3f), 0, 1, SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         contentDescription = key.name
         // Fixed to the key, not the font-size setting: larger text would be cut off.
@@ -480,7 +557,6 @@ class MainActivity : Activity() {
         val isModifier = key.code >= FIRST_MODIFIER
         if (isModifier) modifierKeys[key.code] = this
         if (key.code == CAPS_LOCK) capsKey = this
-        if (key.hint.isNotEmpty()) letterKeys[key] = this
         var code = key.code
         holdable { down ->
             if (isModifier) sticky.modifier(key.code, down, pressed.all { it >= FIRST_MODIFIER }, SystemClock.uptimeMillis())
@@ -493,23 +569,12 @@ class MainActivity : Activity() {
     }
 
     /** Held exactly as long as the finger stays on it, like a real key. */
-    @SuppressLint("ClickableViewAccessibility") // The click listener is the accessible equivalent.
     private fun View.holdable(set: (down: Boolean) -> Unit) {
         setOnClickListener { set(true); set(false) }
         isFocusable = false // Or our own hardware would navigate and press these keys.
-        setOnTouchListener { v, e ->
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    v.isPressed = true
-                    if (vibrate) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS)
-                    set(true)
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    v.isPressed = false
-                    set(false)
-                }
-            }
-            true
+        touchable[this] = { down ->
+            if (down && vibrate) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS)
+            set(down)
         }
     }
 
@@ -542,6 +607,7 @@ class MainActivity : Activity() {
 
     private companion object {
         const val GAP = 2f
+        val LETTERS = 0x04..0x1D
         const val PAD_ROWS = 3.2f
         const val PAD_WIDTH = 5.2f
         const val MIN_STRETCH = 0.8f

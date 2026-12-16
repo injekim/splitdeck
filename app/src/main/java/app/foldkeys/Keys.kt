@@ -24,6 +24,12 @@ const val FIRST_MODIFIER = 0xE0
 const val FN = 0xE8
 val FN_KEYS = mapOf(0x2A to 0x4C, 0x50 to 0x4A, 0x4F to 0x4D, 0x52 to 0x4B, 0x51 to 0x4E) // forward delete, home, end, page up, page down
 
+private val SHIFTED_HANGUL = "ㅂㅈㄷㄱㅅㅐㅔ".zip("ㅃㅉㄸㄲㅆㅒㅖ").toMap()
+
+/** The Latin and Korean letters [key] types now. Caps lock does nothing in Korean, and undoes shift in Latin, as on Android. */
+fun typed(key: Key, shift: Boolean, caps: Boolean): Pair<String, String> =
+    (if (shift != caps) key.label else key.label.lowercase()) to key.hint.map { if (shift) SHIFTED_HANGUL[it] ?: it else it }.joinToString("")
+
 private fun shifted(pair: String, code: Int, width: Float = 1f) = Key("${pair[0]}\n${pair[1]}", code, width)
 
 private fun slim(label: String, code: Int, name: String = label) = Key(label, code, ROW_WIDTH / 14, name = name)

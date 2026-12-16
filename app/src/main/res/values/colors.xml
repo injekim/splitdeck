@@ -12,4 +12,5 @@
     <color name="caps_light">#1FAF43</color>
     <color name="legend">#55585B</color>
     <color name="hint">#73777A</color>
+    <color name="faded">#A9ADB1</color>
 </resources>
