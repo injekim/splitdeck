@@ -87,6 +87,7 @@ class MainActivity : Activity() {
     private var command = Command.COMMAND
     private var windows = false
     private var koreanKeys = true
+    private var ownTyping = true
     private var speed = 1f
     private var reverseScroll = false
     private var vibrate = true
@@ -125,6 +126,9 @@ class MainActivity : Activity() {
         command = Command.valueOf(saved.getString("command", "COMMAND")!!)
         windows = saved.getBoolean("windows", false)
         koreanKeys = saved.getBoolean("korean", true)
+        if (!koreanKeys) TypingService.korean = false
+        ownTyping = saved.getBoolean("own_typing", true)
+        TypingService.correcting = saved.getBoolean("autocorrect", true)
         speed = saved.getString("speed", "1")!!.toFloat()
         reverseScroll = saved.getBoolean("reverse_scroll", false)
         vibrate = saved.getBoolean("vibrate", true)
@@ -137,6 +141,7 @@ class MainActivity : Activity() {
         Shizuku.removeBinderReceivedListener(onShizukuStarted)
         contentResolver.unregisterContentObserver(onLanguage)
         releaseAll()
+        TypingService.inUse = false
         hid?.close()
         hid = null
         super.onStop()
@@ -212,11 +217,23 @@ class MainActivity : Activity() {
 
     internal fun connected(new: Hid?) {
         hid = new
+        useOwnTyping(new != null && ownTyping)
         sticky.clear()
         showSticky()
         showCapsLock(false)
         showStatus()
     }
+
+    /** Makes [TypingService] the keyboard app, or brings the usual one back. */
+    private fun useOwnTyping(use: Boolean) {
+        TypingService.inUse = use
+        if (!use) return
+        val usual = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        if (usual != null && usual != TypingService.ID) getSharedPreferences(TypingService.STATE, MODE_PRIVATE).edit().putString(TypingService.USUAL, usual).commit()
+        hid?.command("ime enable ${TypingService.ID}; ime set ${TypingService.ID}")
+    }
+
+    private fun typesItself() = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) == TypingService.ID
 
     private fun showStatus() {
         pad.text = when {
@@ -270,7 +287,8 @@ class MainActivity : Activity() {
 
     /** The letters being typed are the large ones. */
     private fun showLanguage() {
-        korean = getSystemService(InputMethodManager::class.java).currentInputMethodSubtype?.languageTag?.startsWith("ko") == true
+        korean = if (typesItself()) TypingService.korean
+        else getSystemService(InputMethodManager::class.java).currentInputMethodSubtype?.languageTag?.startsWith("ko") == true
         showLegends()
     }
 
@@ -296,6 +314,7 @@ class MainActivity : Activity() {
         buttons = if (down) buttons or bit else buttons and bit.inv()
         mouse(0f, 0f, 0f)
         if (down && vibrateClick) pad.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS)
+        if (down) TypingService.current?.finish() // The cursor is about to move.
         if (down) sticky.used() else spendSticky()
     }
 
@@ -559,6 +578,10 @@ class MainActivity : Activity() {
         if (key.code == CAPS_LOCK) capsKey = this
         var code = key.code
         holdable { down ->
+            if (key.name == LANGUAGE && typesItself()) {
+                if (down) TypingService.korean = !TypingService.korean
+                return@holdable showLanguage()
+            }
             if (isModifier) sticky.modifier(key.code, down, pressed.all { it >= FIRST_MODIFIER }, SystemClock.uptimeMillis())
             else if (down) sticky.used()
             key.modifier?.let { press(it, down) }

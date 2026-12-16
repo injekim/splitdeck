@@ -35,7 +35,8 @@ private fun shifted(pair: String, code: Int, width: Float = 1f) = Key("${pair[0]
 private fun slim(label: String, code: Int, name: String = label) = Key(label, code, ROW_WIDTH / 14, name = name)
 
 // Control+Space is Android's own language switch. A real 한/영 key (0x90) does nothing on Android.
-private val LANGUAGE = Key("한/영", 0x2C, side = -1, modifier = 0xE0)
+const val LANGUAGE = "한/영"
+private val LANGUAGE_KEY = Key(LANGUAGE, 0x2C, side = -1, modifier = 0xE0)
 
 /**
  * [windows]: Ctrl, Win and Alt in a Windows keyboard's order, and its names for other keys.
@@ -63,7 +64,7 @@ fun rows(windows: Boolean, korean: Boolean): List<KeyRow> {
             shifted("<,", 0x36), shifted(">.", 0x37), shifted("?/", 0x38), Key("shift", 0xE5, 2.15f, side = 1),
         )),
         KeyRow(1f, listOf(
-            if (korean) LANGUAGE else Key("fn", FN, side = -1),
+            if (korean) LANGUAGE_KEY else Key("fn", FN, side = -1),
             *if (windows) arrayOf(Key("ctrl", 0xE0, side = -1), Key("⊞\nwin", 0xE3, side = -1), Key("alt", 0xE2, 1.15f, side = -1))
             else arrayOf(Key("⌃\ncontrol", 0xE0, side = -1), Key("⌥\noption", 0xE2, side = -1), Key("⌘\ncmd", 0xE3, 1.15f, side = -1)),
             Key("", 0x2C, 5f, name = "space"),

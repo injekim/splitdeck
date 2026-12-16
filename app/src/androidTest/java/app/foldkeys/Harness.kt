@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.os.Bundle
 import android.os.ParcelFileDescriptor.AutoCloseInputStream
 import android.os.ParcelFileDescriptor.AutoCloseOutputStream
+import android.view.inputmethod.EditorInfo
 import kotlin.math.abs
 
 /**
@@ -30,6 +31,8 @@ class Harness : Instrumentation() {
         check(typed(q, shift = true, caps = true) == "q" to "ㅃ") { "both" }
         checkSticky()
         checkCommand()
+        checkHangul()
+        checkWords()
         val screen = Rect(0, 0, 1000, 2000)
         check(towardsOtherApp(Rect(0, 1010, 1000, 2000), screen) == Point(0, -1)) { "bottom half" }
         check(towardsOtherApp(Rect(0, 0, 1000, 990), screen) == Point(0, 1)) { "top half" }
@@ -78,6 +81,23 @@ class Harness : Instrumentation() {
         sticky.tap = Sticky.Tap.HOLD
         tap(0xE3, 12_000)
         check(sticky.held.isEmpty()) { "only while held" }
+    }
+
+    private fun checkWords() {
+        for ((text, word) in mapOf("so teh" to "teh", "Teh" to "Teh", "(dont" to "dont", "my iPhnoe" to null, "NASA" to null, "a@teh" to null, "x.teh" to null, "한teh" to null, "정말 안뇽" to "안뇽", "ㅋㅋ안뇽" to null, "a" to null, "" to null))
+            check(Autocorrect.wordAtEnd(text) == word) { "word in $text" }
+        for ((type, suits) in mapOf(0x1 to true, 0x20001 to true, 0x81 to false, 0x91 to false, 0x11 to false, 0x80001 to false, 0x2 to false, 0 to false))
+            check(Autocorrect.suits(EditorInfo().apply { inputType = type }) == suits) { "autocorrect in field type $type" }
+    }
+
+    private fun checkHangul() {
+        fun type(letters: String) = Hangul().run { letters.map(::type).joinToString("") + text }
+        for ((letters, text) in mapOf(
+            "ㅎㅏㄴㄱㅡㄹㄴㅏㄹㅏ" to "한글나라", "ㄱㅏㅂㅅㅇㅣ" to "값이", "ㄱㅏㅂㅅㅣ" to "갑시", "ㅇㅗㅏㅆㅇㅓ" to "왔어", "ㅇㅡㅣㅅㅏ" to "의사",
+            "ㄲㅏㄱㄱㅏ" to "깍가", "ㅋㅋㅋ" to "ㅋㅋㅋ", "ㅏㄴㅏ" to "ㅏ나", "ㅇㅏㄸㅏ" to "아따", "ㅎㅗㅏㄹㄱㄷㅗㅇ" to "홝동", "ㅠㅠ" to "ㅠㅠ",
+        )) check(type(letters) == text) { "$letters: ${type(letters)}" }
+        val hangul = Hangul().apply { "ㄷㅏㄹㄱ".forEach(::type) }
+        check(List(4) { hangul.text.also { hangul.backspace() } } == listOf("닭", "달", "다", "ㄷ")) { "backspace" }
     }
 
     private fun checkCommand() {

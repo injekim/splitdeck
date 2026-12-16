@@ -1,0 +1,5 @@
+<!-- Jump looks for a Korean keyboard before it takes text. The hint keeps the letter keys' Latin layout. -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android">
+    <subtype android:label="FoldKeys" android:languageTag="ko-KR" android:imeSubtypeLocale="ko_KR" android:imeSubtypeMode="keyboard"
+        android:physicalKeyboardHintLanguageTag="en-US" android:physicalKeyboardHintLayoutType="qwerty" />
+</input-method>

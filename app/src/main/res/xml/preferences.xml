@@ -9,6 +9,11 @@
         <SwitchPreference android:key="korean" android:title="Korean" android:defaultValue="true"
             android:summaryOn="Korean letters and the 한/영 key"
             android:summaryOff="fn key instead of 한/영: with delete it deletes forward, with arrows it is home, end, page up and page down" />
+        <SwitchPreference android:key="own_typing" android:title="Built-in typing" android:defaultValue="true"
+            android:summaryOn="FoldKeys types English and Korean itself. Your usual keyboard comes back when you leave"
+            android:summaryOff="Your usual keyboard app does the typing, with its suggestions. Korean may reach remote desktops only after a space" />
+        <SwitchPreference android:key="autocorrect" android:title="Autocorrect" android:defaultValue="true" android:dependency="own_typing"
+            android:summary="In text fields on this phone, for the languages its spell checker knows. Backspace takes a correction back" />
         <ListPreference android:key="tap" android:title="Tapping a modifier key" android:summary="%s" android:defaultValue="NEXT"
             android:entries="@array/tap_names" android:entryValues="@array/tap_values" />
         <ListPreference android:key="command" android:title="⌘ cmd or ⊞ win key sends" android:summary="%s" android:defaultValue="COMMAND"

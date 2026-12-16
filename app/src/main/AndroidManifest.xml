@@ -1,4 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- To switch back to the usual keyboard app, which is hidden from us otherwise. -->
+    <queries>
+        <intent>
+            <action android:name="android.view.InputMethod" />
+        </intent>
+    </queries>
     <application
         android:allowBackup="false"
         android:icon="@drawable/icon"
@@ -21,6 +27,15 @@
             android:name=".SettingsActivity"
             android:label="FoldKeys preferences"
             android:theme="@android:style/Theme.DeviceDefault.DayNight" />
+        <service
+            android:name=".TypingService"
+            android:exported="true"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/typing" />
+        </service>
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

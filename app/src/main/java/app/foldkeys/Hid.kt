@@ -34,6 +34,9 @@ class Hid(
     fun keyboard(report: ByteArray) = run { keyboard.event(UHID_INPUT2) { putShort(report.size.toShort()).put(report) } }
     fun mouse(report: ByteArray) = run { mouse.event(UHID_INPUT2) { putShort(report.size.toShort()).put(report) } }
 
+    /** Runs [command] as the shell user. */
+    fun command(command: String) = run { shell(command) }
+
     fun close() {
         run { keyboard.close(); mouse.close() }
         writer.shutdown()
