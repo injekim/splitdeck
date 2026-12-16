@@ -5,6 +5,7 @@ import android.content.Context
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.ViewConfiguration
+import android.widget.FrameLayout
 import android.widget.TextView
 import kotlin.math.hypot
 
@@ -16,7 +17,9 @@ class Trackpad(
     private val scroll: (dy: Float) -> Unit,
     private val click: (button: Int) -> Unit,
     private val drag: (down: Boolean) -> Unit,
-) : TextView(context) {
+) : FrameLayout(context) {
+    /** What the user has to do next, over the middle. */
+    val message = TextView(context)
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var x = 0f
     private var y = 0f

@@ -86,6 +86,9 @@ class Harness : Instrumentation() {
     private fun checkWords() {
         for ((text, word) in mapOf("so teh" to "teh", "Teh" to "Teh", "(dont" to "dont", "my iPhnoe" to null, "NASA" to null, "a@teh" to null, "x.teh" to null, "한teh" to null, "정말 안뇽" to "안뇽", "ㅋㅋ안뇽" to null, "a" to null, "" to null))
             check(Autocorrect.wordAtEnd(text) == word) { "word in $text" }
+        for ((text, ends) in mapOf("d " to true, "글 " to true, ") " to true, "  " to false, ". " to false, " " to false, "do" to false))
+            check(Autocorrect.endsWord(text) == ends) { "period after '$text'" }
+        for ((text, lone) in mapOf("i" to true, " i" to true, "hi" to false, "I" to false, ".i" to false)) check(Autocorrect.isLoneI(text) == lone) { "I in '$text'" }
         for ((type, suits) in mapOf(0x1 to true, 0x20001 to true, 0x81 to false, 0x91 to false, 0x11 to false, 0x80001 to false, 0x2 to false, 0 to false))
             check(Autocorrect.suits(EditorInfo().apply { inputType = type }) == suits) { "autocorrect in field type $type" }
     }

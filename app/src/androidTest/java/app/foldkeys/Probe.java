@@ -2,6 +2,7 @@ package app.foldkeys;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.text.InputType;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -13,6 +14,7 @@ public class Probe extends Activity {
         super.onCreate(state);
         EditText text = new EditText(this);
         text.setFitsSystemWindows(true);
+        text.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         setContentView(text);
         Log.i("Probe", "created");
     }

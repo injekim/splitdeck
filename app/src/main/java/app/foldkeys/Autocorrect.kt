@@ -11,7 +11,10 @@ import android.view.textservice.TextInfo
 import android.view.textservice.TextServicesManager
 import java.util.Locale
 
-/** Corrects words as they are finished, with what the phone's spell checker is sure of. It decides which languages there are. */
+/**
+ * Help while writing in a text field. Words are corrected as they are finished, with what the phone's spell
+ * checker is sure of: it decides which languages there are.
+ */
 class Autocorrect(private val context: Context, private val app: () -> InputConnection?) : SpellCheckerSession.SpellCheckerSessionListener {
     private val english = checker(Locale.getDefault().takeIf { it.language == "en" } ?: Locale.US)
     private val korean = checker(Locale.KOREA)
@@ -22,7 +25,7 @@ class Autocorrect(private val context: Context, private val app: () -> InputConn
     /** The word last taken back, to leave alone from then on. */
     private var kept = ""
 
-    private fun checker(language: Locale) = context.getSystemService(TextServicesManager::class.java)?.newSpellCheckerSession(null, language, this, false)
+    private fun checker(language: Locale) = if (!TypingService.correcting) null else context.getSystemService(TextServicesManager::class.java)?.newSpellCheckerSession(null, language, this, false)
 
     /** The character [end] is about to finish a word. */
     fun finishWord(end: Char) {
@@ -64,13 +67,29 @@ class Autocorrect(private val context: Context, private val app: () -> InputConn
         return true
     }
 
+    /** A second space after a word: makes the two a period and a space. */
+    fun endSentence(): Boolean {
+        if (!endsWord(app()?.getTextBeforeCursor(2, 0) ?: return false)) return false
+        replace(" ", ". ")
+        correction = ". " to "  "
+        return true
+    }
+
+    /** Types [end] after the word "i", made a capital. Both at once, or the app could put [end] first. */
+    fun capitalI(end: Char): Boolean {
+        if (end !in " ,!?" || kept == "i" || !isLoneI(app()?.getTextBeforeCursor(2, 0) ?: return false)) return false
+        replace("i", "I$end")
+        correction = "I$end" to "i$end"
+        return true
+    }
+
     /** Backspace right after a correction takes that back instead. */
     fun undo(): Boolean {
         val (new, old) = correction ?: return false
         correction = null
         if (app()?.getTextBeforeCursor(new.length, 0)?.toString() != new) return false
         replace(new, old)
-        kept = old.takeWhile { isLetter(it) }
+        if (isLetter(old[0])) kept = old.takeWhile(::isLetter)
         return true
     }
 
@@ -114,6 +133,10 @@ class Autocorrect(private val context: Context, private val app: () -> InputConn
             val type = field?.inputType ?: return false
             return type and TYPE_MASK_CLASS == TYPE_CLASS_TEXT && type and TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0 && type and TYPE_MASK_VARIATION !in NOT_PROSE
         }
+
+        fun endsWord(text: CharSequence) = text.length == 2 && text[1] == ' ' && (text[0].isLetterOrDigit() || text[0] in ")\"'”’")
+
+        fun isLoneI(text: CharSequence) = text.endsWith("i") && (text.length == 1 || text[0].isWhitespace())
 
         /** The plain word [text] ends in. Null for names like iPhone or NASA, and for parts of addresses and the like. */
         fun wordAtEnd(text: CharSequence): String? {

@@ -33,6 +33,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
 import android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
 import android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
@@ -129,6 +130,8 @@ class MainActivity : Activity() {
         if (!koreanKeys) TypingService.korean = false
         ownTyping = saved.getBoolean("own_typing", true)
         TypingService.correcting = saved.getBoolean("autocorrect", true)
+        TypingService.capitals = saved.getBoolean("capitals", true)
+        TypingService.periods = saved.getBoolean("periods", true)
         speed = saved.getString("speed", "1")!!.toFloat()
         reverseScroll = saved.getBoolean("reverse_scroll", false)
         vibrate = saved.getBoolean("vibrate", true)
@@ -236,14 +239,16 @@ class MainActivity : Activity() {
     private fun typesItself() = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) == TypingService.ID
 
     private fun showStatus() {
-        pad.text = when {
-            hid != null && !isInMultiWindowMode -> "Open this in split screen or as a floating window, with another app"
-            hid != null && hasWindowFocus() -> "Tap the other app once, then type"
+        val text = when {
+            hid != null && !isInMultiWindowMode -> "Open in split screen or floating"
+            hid != null && hasWindowFocus() -> "Tap the other app, then type"
             hid != null -> ""
-            packageManager.getLaunchIntentForPackage(SHIZUKU) == null -> "Shizuku is not installed. Tap here to get it."
-            !Shizuku.pingBinder() -> "Shizuku is not running. Tap here, then start it."
-            else -> "Tap here to allow FoldKeys in Shizuku"
+            packageManager.getLaunchIntentForPackage(SHIZUKU) == null -> "Shizuku is needed. Tap to get it"
+            !Shizuku.pingBinder() -> "Shizuku is off. Tap to start it"
+            else -> "Tap to allow FoldKeys in Shizuku"
         }
+        if (text.isNotEmpty()) pad.message.text = text
+        pad.message.animate().alpha(if (text.isEmpty()) 0f else 1f)
     }
 
     private fun fixStatus() = when {
@@ -354,8 +359,9 @@ class MainActivity : Activity() {
             },
             drag = { button(Trackpad.LEFT, it) },
         )
-        pad.gravity = Gravity.CENTER
-        pad.setAutoSizeTextTypeUniformWithConfiguration(5, 13, 1, COMPLEX_UNIT_DIP)
+        pad.message.alpha = 0f
+        pad.message.gravity = Gravity.CENTER
+        pad.addView(pad.message, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER).apply { setMargins(dp(6f), dp(6f), dp(6f), dp(6f)) })
         pad.setOnHoverListener { _, e -> guardPointer(e, onPad = true) }
         // Its own window: Android cancels a finger's gesture when the mouse pointer enters the same window.
         padWindow = PopupWindow(pad).apply { isTouchModal = false; isClippingEnabled = false }
@@ -487,7 +493,10 @@ class MainActivity : Activity() {
                 releaseAll() // The keys being held are about to go.
                 removeAllViews()
                 addView(buildDeck(compact))
-                pad.style(getColor(R.color.pad), getColor(R.color.pad))
+                pad.background = shape(ColorStateList.valueOf(getColor(R.color.pad)), getColor(R.color.key_edge), 6f)
+                val ink = getColor(R.color.legend)
+                pad.message.setTextColor(ink)
+                pad.message.background = GradientDrawable().apply { setColor(ink and 0xFFFFFF or (0x1F shl 24)); cornerRadius = dp(100f).toFloat() }
                 val darkIcons = APPEARANCE_LIGHT_NAVIGATION_BARS or APPEARANCE_LIGHT_STATUS_BARS
                 window.insetsController?.setSystemBarsAppearance(if (night) 0 else darkIcons, darkIcons)
                 showSticky()
@@ -524,6 +533,9 @@ class MainActivity : Activity() {
         // Gboard shows a bar at the bottom in text fields: end above it. Its full keyboard would leave no trackpad at all.
         val free = padSpace.rootView.height - imeHeight - dp(10f) - y
         val height = if (free > full * 0.4) minOf(full, free) else full
+        val size = scale.coerceIn(0.6f, 1f)
+        pad.message.setTextSize(COMPLEX_UNIT_DIP, 14f * size)
+        pad.message.setPadding(dp(14f * size), dp(7f * size), dp(14f * size), dp(7f * size))
         if (padWindow.isShowing) return padWindow.update(x, y, width, height)
         padWindow.width = width
         padWindow.height = height

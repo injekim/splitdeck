@@ -1,6 +1,7 @@
 package app.foldkeys
 
 import android.inputmethodservice.InputMethodService
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -13,7 +14,10 @@ import android.view.inputmethod.InputMethodManager
 class TypingService : InputMethodService() {
     private val syllable = Hangul()
     private val taken = HashSet<Int>()
+    /** Only in text fields on this phone. */
     private var autocorrect: Autocorrect? = null
+    /** When the last key was a space, its time. */
+    private var spacedAt = 0L
     /** What a remote computer already has of the open syllable. */
     private var sent = ""
     private val remote get() = currentInputEditorInfo?.packageName?.startsWith(JUMP) == true
@@ -38,7 +42,7 @@ class TypingService : InputMethodService() {
         super.onStartInput(info, restarting)
         forget()
         autocorrect?.close()
-        autocorrect = if (correcting && !remote && Autocorrect.suits(info)) Autocorrect(this, ::getCurrentInputConnection) else null
+        autocorrect = if (!remote && Autocorrect.suits(info)) Autocorrect(this, ::getCurrentInputConnection) else null
         if (!inUse) goBack() // Left selected by a crash, an update or a restart: without FoldKeys there is nothing to type with.
     }
 
@@ -58,6 +62,10 @@ class TypingService : InputMethodService() {
         // Without a text field, as in games, keys are keys.
         val typing = korean && (remote || (currentInputEditorInfo?.inputType ?: 0) != 0) && !e.isCtrlPressed && !e.isAltPressed && !e.isMetaPressed
         val key = LETTERS[code - KeyEvent.KEYCODE_A].takeIf { typing }
+        val plainSpace = code == KeyEvent.KEYCODE_SPACE && e.hasNoModifiers()
+        val spacedTwice = plainSpace && e.repeatCount == 0 && e.eventTime - spacedAt < DOUBLE_SPACE_MS
+        spacedAt = if (plainSpace) e.eventTime else 0
+        val typed = e.getUnicodeChar(e.metaState and KeyEvent.META_CTRL_MASK.inv()).toChar()
         when {
             key != null -> show(syllable.type(typed(key, e.isShiftPressed, caps = false).second[0]))
             typing && code == KeyEvent.KEYCODE_DEL && syllable.text.isNotEmpty() -> {
@@ -65,9 +73,11 @@ class TypingService : InputMethodService() {
                 show("")
             }
             code == KeyEvent.KEYCODE_DEL && e.hasNoModifiers() && autocorrect?.undo() == true -> {}
+            spacedTwice && periods && autocorrect?.endSentence() == true -> {}
+            !e.isCtrlPressed && !e.isMetaPressed && asksForCapitals() && autocorrect?.capitalI(typed) == true -> {}
+            startsSentence(code, e) -> currentInputConnection?.commitText(e.unicodeChar.toChar().uppercase(), 1)
             else -> {
                 endSyllable()
-                val typed = e.getUnicodeChar(e.metaState and KeyEvent.META_CTRL_MASK.inv()).toChar()
                 if (!e.isCtrlPressed && !e.isMetaPressed && typed in " .,!?;:)\"") autocorrect?.finishWord(typed)
                 else autocorrect?.forget(moved = typed == '\u0000' || typed == '\n' || e.isCtrlPressed || e.isMetaPressed || code == KeyEvent.KEYCODE_DEL)
                 return super.onKeyDown(code, e)
@@ -78,6 +88,15 @@ class TypingService : InputMethodService() {
     }
 
     override fun onKeyUp(code: Int, e: KeyEvent) = taken.remove(code) || super.onKeyUp(code, e)
+
+    /** A small letter where the text field wants a capital one. */
+    private fun startsSentence(code: Int, e: KeyEvent): Boolean {
+        if (code !in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z || !e.hasNoModifiers() || e.isCapsLockOn || e.repeatCount > 0 || !asksForCapitals()) return false
+        autocorrect?.forget(moved = false)
+        return (currentInputConnection?.getCursorCapsMode(currentInputEditorInfo.inputType) ?: 0) != 0
+    }
+
+    private fun asksForCapitals() = capitals && autocorrect != null && currentInputEditorInfo.inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES != 0
 
     private fun show(finished: String) {
         val app = currentInputConnection ?: return
@@ -99,6 +118,7 @@ class TypingService : InputMethodService() {
     /** The cursor is about to move: what is typed next has nothing to do with what is before it. */
     fun finish() {
         autocorrect?.forget(moved = true)
+        spacedAt = 0
         endSyllable()
     }
 
@@ -137,7 +157,10 @@ class TypingService : InputMethodService() {
                 current?.finish()
                 field = value
             }
+        private const val DOUBLE_SPACE_MS = 1000
         var correcting = true
+        var periods = true
+        var capitals = true
         /** FoldKeys is on the screen. Once it isn't, the usual keyboard app comes back. */
         var inUse = false
             set(value) {

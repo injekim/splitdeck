@@ -14,6 +14,10 @@
             android:summaryOff="Your usual keyboard app does the typing, with its suggestions. Korean may reach remote desktops only after a space" />
         <SwitchPreference android:key="autocorrect" android:title="Autocorrect" android:defaultValue="true" android:dependency="own_typing"
             android:summary="In text fields on this phone, for the languages its spell checker knows. Backspace takes a correction back" />
+        <SwitchPreference android:key="capitals" android:title="Auto-capitalisation" android:defaultValue="true" android:dependency="own_typing"
+            android:summary="At the start of sentences and for the word I, in text fields that ask for it" />
+        <SwitchPreference android:key="periods" android:title="Double-space period" android:defaultValue="true" android:dependency="own_typing"
+            android:summary="Two spaces after a word type a period and a space, in text fields on this phone. Backspace takes it back" />
         <ListPreference android:key="tap" android:title="Tapping a modifier key" android:summary="%s" android:defaultValue="NEXT"
             android:entries="@array/tap_names" android:entryValues="@array/tap_values" />
         <ListPreference android:key="command" android:title="⌘ cmd or ⊞ win key sends" android:summary="%s" android:defaultValue="COMMAND"
