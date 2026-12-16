@@ -30,6 +30,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.WindowInsets
 import android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
 import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
@@ -70,6 +71,7 @@ class MainActivity : Activity() {
     private lateinit var pad: Trackpad
     private lateinit var padWindow: PopupWindow
     private lateinit var padSpace: View
+    private var imeHeight = 0
 
     private val onLanguage = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) = showLanguage()
@@ -315,6 +317,12 @@ class MainActivity : Activity() {
         private val bottomGap get() = maxOf(paddingBottom, dp(10f))
         private val case = GradientDrawable().also { background = it }
 
+        override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+            imeHeight = insets.getInsets(WindowInsets.Type.ime()).bottom
+            post { placePad(scale) }
+            return super.onApplyWindowInsets(insets)
+        }
+
         override fun onMeasure(widthSpec: Int, heightSpec: Int) {
             setMeasuredDimension(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec))
             val spaceX = (measuredWidth - paddingLeft - paddingRight).toFloat()
@@ -368,7 +376,10 @@ class MainActivity : Activity() {
         if (!padSpace.isAttachedToWindow) return
         val (x, y) = IntArray(2).also(padSpace::getLocationInWindow)
         val width = (padSpace.width * scale).toInt()
-        val height = (padSpace.height * scale).toInt()
+        val full = (padSpace.height * scale).toInt()
+        // Gboard shows a bar at the bottom in text fields: end above it. Its full keyboard would leave no trackpad at all.
+        val free = padSpace.rootView.height - imeHeight - dp(10f) - y
+        val height = if (free > full * 0.4) minOf(full, free) else full
         if (padWindow.isShowing) return padWindow.update(x, y, width, height)
         padWindow.width = width
         padWindow.height = height
