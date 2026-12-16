@@ -1,15 +1,23 @@
 package app.foldkeys
 
+import android.animation.ArgbEvaluator
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.content.res.ColorStateList
+import android.database.ContentObserver
+import android.graphics.Point
+import android.graphics.PointF
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.text.SpannableStringBuilder
 import android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
 import android.text.style.ForegroundColorSpan
@@ -20,28 +28,52 @@ import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-import android.widget.FrameLayout
+import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
 import rikka.shizuku.Shizuku
+import kotlin.math.hypot
 import kotlin.math.roundToInt
+
+/** Which way the other app is in split screen. Null for a floating window: only a split pane fills one side of the screen. */
+fun towardsOtherApp(ours: Rect, screen: Rect): Point? {
+    val near = minOf(screen.width(), screen.height()) / 100
+    val left = ours.left - screen.left
+    val top = ours.top - screen.top
+    val right = screen.right - ours.right
+    val bottom = screen.bottom - ours.bottom
+    return when {
+        // The far end may stop short of the screen's, for a taskbar.
+        left <= near && ours.width() > screen.width() * 0.9 && minOf(top, bottom) <= near -> Point(0, if (top >= bottom) -1 else 1)
+        top <= near && ours.height() > screen.height() * 0.9 && minOf(left, right) <= near -> Point(if (left >= right) -1 else 1, 0)
+        else -> null
+    }
+}
 
 class MainActivity : Activity() {
     private var hid: Hid? = null
     private val pressed = LinkedHashSet<Int>()
     private val sticky = Sticky()
     private val modifierKeys = LinkedHashMap<Int, View>()
-    private lateinit var capsKey: View
+    private val letterKeys = LinkedHashMap<Key, TextView>()
+    private var korean = false
+    private var capsKey: View? = null
+    private var capsLock = false
     private var buttons = 0
-    private var pointerInside = false
+    private var wall: Point? = null
+    private var heading = PointF(0f, -1f)
     private val remainder = FloatArray(3)
     private lateinit var pad: Trackpad
     private lateinit var padWindow: PopupWindow
+    private lateinit var padSpace: View
 
+    private val onLanguage = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) = showLanguage()
+    }
     private val onShizukuStarted = Shizuku.OnBinderReceivedListener { connect() }
     private val onShizukuDied = Shizuku.OnBinderDeadListener { connected(null) }
     private val onPermission = Shizuku.OnRequestPermissionResultListener { _, result ->
@@ -59,12 +91,16 @@ class MainActivity : Activity() {
         super.onStart()
         window.clearFlags(FLAG_NOT_FOCUSABLE)
         showStatus()
+        for (setting in listOf(Settings.Secure.DEFAULT_INPUT_METHOD, "selected_input_method_subtype"))
+            contentResolver.registerContentObserver(Settings.Secure.getUriFor(setting), false, onLanguage)
+        showLanguage()
         Shizuku.addBinderReceivedListenerSticky(onShizukuStarted)
     }
 
     /** Unplugs the hardware so the normal on-screen keyboard comes back once this app is hidden. */
     override fun onStop() {
         Shizuku.removeBinderReceivedListener(onShizukuStarted)
+        contentResolver.unregisterContentObserver(onLanguage)
         releaseAll()
         hid?.close()
         hid = null
@@ -95,16 +131,42 @@ class MainActivity : Activity() {
     override fun dispatchTouchEvent(e: MotionEvent) =
         e.isFromSource(InputDevice.SOURCE_MOUSE) || super.dispatchTouchEvent(e)
 
-    override fun dispatchGenericMotionEvent(e: MotionEvent) = keepPointerOut(e) || super.dispatchGenericMotionEvent(e)
+    override fun dispatchGenericMotionEvent(e: MotionEvent) = guardPointer(e, onPad = false) || super.dispatchGenericMotionEvent(e)
 
-    /** Our top edge stops the pointer like a screen edge: over this app it would cancel touches on the keys. */
-    private fun keepPointerOut(e: MotionEvent): Boolean {
+    /**
+     * In split screen our edge stops the pointer like a screen edge: over this app it would cancel touches on
+     * the keys. Floating, it may pass, but not rest on the trackpad, where it would cancel the finger moving it.
+     */
+    private fun guardPointer(e: MotionEvent, onPad: Boolean): Boolean {
         if (!e.isFromSource(InputDevice.SOURCE_MOUSE)) return false
-        val top = IntArray(2).also(window.decorView::getLocationOnScreen)[1]
-        pointerInside = e.actionMasked != MotionEvent.ACTION_HOVER_EXIT
+        val ours = windowManager.currentWindowMetrics.bounds
+        val out = splitSide()
+        val hovering = e.actionMasked != MotionEvent.ACTION_HOVER_EXIT
+        wall = out.takeIf { hovering }
+        if (!hovering) return true
         // Small steps, as Android's pointer acceleration multiplies big ones. Each step brings another hover event.
-        if (pointerInside) mouse(0f, -((e.rawY - top) / 6 + 1).coerceIn(1f, 10f), 0f)
+        if (out != null) {
+            val depth = when {
+                out.x < 0 -> e.rawX - ours.left
+                out.x > 0 -> ours.right - e.rawX
+                out.y < 0 -> e.rawY - ours.top
+                else -> ours.bottom - e.rawY
+            }
+            val step = (depth / 6 + 1).coerceIn(1f, MAX_PUSH)
+            mouse(out.x * step, out.y * step, 0f)
+        } else if (onPad) mouse(heading.x * MAX_PUSH, heading.y * MAX_PUSH, 0f)
         return true
+    }
+
+    private fun splitSide() =
+        if (isInMultiWindowMode) towardsOtherApp(windowManager.currentWindowMetrics.bounds, windowManager.maximumWindowMetrics.bounds) else null
+
+    private fun movePointer(dx: Float, dy: Float) {
+        sticky.used()
+        val length = hypot(dx, dy)
+        if (length > 0) heading = PointF(dx / length, dy / length)
+        val out = wall ?: Point()
+        mouse(if (dx * out.x < 0) 0f else dx, if (dy * out.y < 0) 0f else dy, 0f)
     }
 
     private fun connect() {
@@ -123,8 +185,8 @@ class MainActivity : Activity() {
 
     private fun showStatus() {
         pad.text = when {
-            hid != null && !isInMultiWindowMode -> "Open this in split screen with another app above it"
-            hid != null && hasWindowFocus() -> "Tap the app above once, then type"
+            hid != null && !isInMultiWindowMode -> "Open this in split screen or as a floating window, with another app"
+            hid != null && hasWindowFocus() -> "Tap the other app once, then type"
             hid != null -> ""
             packageManager.getLaunchIntentForPackage(SHIZUKU) == null -> "Shizuku is not installed. Tap here to get it."
             !Shizuku.pingBinder() -> "Shizuku is not running. Tap here, then start it."
@@ -157,8 +219,23 @@ class MainActivity : Activity() {
     }
 
     internal fun showCapsLock(on: Boolean) = runOnUiThread {
-        capsKey.foreground = if (on) light() else null
-        capsKey.stateDescription = if (on) "on" else "off"
+        capsLock = on
+        capsKey?.foreground = if (on) light() else null
+        capsKey?.stateDescription = if (on) "on" else "off"
+    }
+
+    /** The letters being typed are the large ones. */
+    private fun showLanguage() {
+        korean = getSystemService(InputMethodManager::class.java).currentInputMethodSubtype?.languageTag?.startsWith("ko") == true
+        letterKeys.forEach { (key, view) -> view.text = letters(key) }
+    }
+
+    private fun letters(key: Key): CharSequence {
+        val (large, small) = if (korean) key.hint to key.label else key.label to key.hint
+        return SpannableStringBuilder(large).apply {
+            append(" $small", RelativeSizeSpan(0.65f), SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(ForegroundColorSpan(HINT), large.length, length, SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
     }
 
     private fun button(bit: Int, down: Boolean) {
@@ -190,10 +267,7 @@ class MainActivity : Activity() {
     private fun buildLayout(): View {
         pad = Trackpad(
             this,
-            move = { dx, dy ->
-                sticky.used()
-                mouse(dx, if (pointerInside) minOf(dy, 0f) else dy, 0f)
-            },
+            move = ::movePointer,
             scroll = { dy ->
                 sticky.used()
                 mouse(0f, 0f, dy / dp(SCROLL_STEP_DP))
@@ -207,49 +281,98 @@ class MainActivity : Activity() {
             drag = { button(Trackpad.LEFT, it) },
         )
         pad.gravity = Gravity.CENTER
-        pad.setTextSize(COMPLEX_UNIT_DIP, 13f)
+        pad.setAutoSizeTextTypeUniformWithConfiguration(5, 13, 1, COMPLEX_UNIT_DIP)
         pad.style(PAD, PAD)
-        pad.setOnHoverListener { _, e -> keepPointerOut(e) }
+        pad.setOnHoverListener { _, e -> guardPointer(e, onPad = true) }
         // Its own window: Android cancels a finger's gesture when the mouse pointer enters the same window.
         padWindow = PopupWindow(pad).apply { isTouchModal = false; isClippingEnabled = false }
-        val padSpace = View(this)
-        padSpace.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> padSpace.post { placePad(padSpace) } }
+        return Fit().apply {
+            fitsSystemWindows = true
+        }
+    }
+
+    /** Keyboard and trackpad at their design size. [compact] has larger, shorter labels, for when it is shown small. */
+    private fun buildDeck(compact: Boolean): LinearLayout {
+        modifierKeys.clear()
+        letterKeys.clear()
         val keyboard = column().apply {
             setPadding(dp(3f), dp(3f), dp(3f), dp(3f))
             background = shape(ColorStateList.valueOf(WELL), WELL_EDGE, 10f)
-            ROWS.forEach { row -> addRow(row.height, row.keys.map { keyView(it, row.height < 1f) to it.width }) }
+            ROWS.forEach { row -> addRow(row.height, row.keys.map { keyView(it, row.height < 1f, compact) to it.width }) }
         }
-        val keyRows = ROWS.sumOf { it.height.toDouble() }.toFloat()
-        val deck = Deck(rows = keyRows + PAD_ROWS, edgeX = dp(18f), edgeY = dp(14f)).apply {
-            addView(keyboard, LinearLayout.LayoutParams(MATCH_PARENT, 0, keyRows).apply { setMargins(dp(6f), dp(6f), dp(6f), dp(2f)) })
-            addRow(PAD_ROWS, listOf(View(context) to 4.6f, padSpace to 5.2f, View(context) to 4.6f))
-        }
-        return FrameLayout(this).apply {
-            fitsSystemWindows = true
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(CASE_TOP, CASE_BOTTOM))
-            addView(deck, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        padSpace = View(this)
+        return column().apply {
+            addView(keyboard, LinearLayout.LayoutParams(MATCH_PARENT, 0, KEY_ROWS).apply { setMargins(dp(6f), dp(6f), dp(6f), dp(2f)) })
+            addRow(PAD_ROWS, listOf(View(context) to 4.6f, padSpace to PAD_WIDTH, View(context) to 4.6f))
         }
     }
 
-    /** Keyboard and trackpad, as large as fits with square letter keys. The edges are the fixed margins around the keys. */
-    private inner class Deck(private val rows: Float, private val edgeX: Int, private val edgeY: Int) : LinearLayout(this@MainActivity) {
-        init { orientation = VERTICAL }
+    /** Scales the whole deck, so labels and gaps too, to the largest size that fits, and sits it at the bottom. */
+    private inner class Fit : ViewGroup(this@MainActivity) {
+        private var built: Any? = null
+        private var scale = 1f
+        /** A floating window has no swipe bar whose space would keep the trackpad off the edge. */
+        private val bottomGap get() = maxOf(paddingBottom, dp(10f))
+        private val case = GradientDrawable().also { background = it }
 
         override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-            val key = minOf((MeasureSpec.getSize(widthSpec) - edgeX) / ROW_WIDTH, (MeasureSpec.getSize(heightSpec) - edgeY) / rows)
-            super.onMeasure(exactly(key * ROW_WIDTH + edgeX), exactly(key * rows + edgeY))
+            setMeasuredDimension(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec))
+            val spaceX = (measuredWidth - paddingLeft - paddingRight).toFloat()
+            val spaceY = (measuredHeight - paddingTop - bottomGap).toFloat()
+            // The margins around the keys add 18 by 14.
+            val width = dp(KEY_DP * ROW_WIDTH + 18f)
+            var keyRows = KEY_ROWS
+            var padRows = PAD_ROWS
+            if (isInMultiWindowMode && splitSide() == null) { // Floating: taller or flatter, to fill the window.
+                val fits = (spaceY * width / spaceX.coerceAtLeast(1f) - dp(14f)) / dp(KEY_DP)
+                val stretch = (fits / (KEY_ROWS + PAD_ROWS)).coerceIn(MIN_STRETCH, MAX_STRETCH)
+                keyRows *= stretch
+                padRows = (padRows * stretch).coerceAtMost(PAD_WIDTH)
+            }
+            val height = dp(KEY_DP * (keyRows + padRows) + 14f)
+            scale = minOf(spaceX / width, spaceY / height).coerceAtLeast(0.1f)
+            val compact = scale < COMPACT_BELOW
+            val form = compact to resources.displayMetrics.density
+            if (form != built) {
+                built = form
+                releaseAll() // The keys being held are about to go.
+                removeAllViews()
+                addView(buildDeck(compact))
+                showSticky()
+                showCapsLock(capsLock)
+            }
+            val deck = getChildAt(0) as LinearLayout
+            for ((i, rows) in listOf(keyRows, padRows).withIndex()) (deck.getChildAt(i).layoutParams as LinearLayout.LayoutParams).weight = rows
+            deck.forceLayout()
+            deck.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
         }
 
-        private fun exactly(size: Float) = MeasureSpec.makeMeasureSpec(size.toInt(), MeasureSpec.EXACTLY)
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val deck = getChildAt(0)
+            val x = paddingLeft + ((width - paddingLeft - paddingRight - deck.measuredWidth * scale) / 2).toInt()
+            val y = height - bottomGap - (deck.measuredHeight * scale).toInt()
+            deck.layout(x, y, x + deck.measuredWidth, y + deck.measuredHeight)
+            deck.pivotX = 0f
+            deck.pivotY = 0f
+            deck.scaleX = scale
+            deck.scaleY = scale
+            post { placePad(scale) }
+            // Space left above the keyboard fades to black, the more of it the darker.
+            val empty = (y.toFloat() / height).coerceIn(0f, 1f)
+            val top = ArgbEvaluator().evaluate((empty * 3).coerceAtMost(1f), CASE_TOP, SPACE) as Int
+            case.setColors(intArrayOf(top, CASE_TOP, CASE_BOTTOM), floatArrayOf(0f, empty, 1f))
+        }
     }
 
-    private fun placePad(space: View) {
-        if (!space.isAttachedToWindow) return
-        val (x, y) = IntArray(2).also(space::getLocationInWindow)
-        if (padWindow.isShowing) return padWindow.update(x, y, space.width, space.height)
-        padWindow.width = space.width
-        padWindow.height = space.height
-        padWindow.showAtLocation(space, Gravity.NO_GRAVITY, x, y)
+    private fun placePad(scale: Float) {
+        if (!padSpace.isAttachedToWindow) return
+        val (x, y) = IntArray(2).also(padSpace::getLocationInWindow)
+        val width = (padSpace.width * scale).toInt()
+        val height = (padSpace.height * scale).toInt()
+        if (padWindow.isShowing) return padWindow.update(x, y, width, height)
+        padWindow.width = width
+        padWindow.height = height
+        padWindow.showAtLocation(padSpace, Gravity.NO_GRAVITY, x, y)
     }
 
     private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -264,9 +387,9 @@ class MainActivity : Activity() {
         addView(row, LinearLayout.LayoutParams(MATCH_PARENT, 0, height))
     }
 
-    private fun keyView(key: Key, small: Boolean): View {
-        if (key.below == null) return cap(key, small)
-        val halves = listOf(if (key.code == 0) View(this) else cap(key, true), cap(key.below, true))
+    private fun keyView(key: Key, small: Boolean, compact: Boolean): View {
+        if (key.below == null) return cap(key, small, compact)
+        val halves = listOf(if (key.code == 0) View(this) else cap(key, true, compact), cap(key.below, true, compact))
         return column().apply {
             halves.forEachIndexed { i, half ->
                 addView(half, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply {
@@ -276,26 +399,27 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun cap(key: Key, small: Boolean) = TextView(this).apply {
-        val twoLines = '\n' in key.label
-        text = SpannableStringBuilder(key.label).apply {
-            if (key.hint.isNotEmpty()) {
-                append(" ${key.hint}", RelativeSizeSpan(0.65f), SPAN_EXCLUSIVE_EXCLUSIVE)
-                setSpan(ForegroundColorSpan(HINT), key.label.length, length, SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-            if (twoLines) setSpan(RelativeSizeSpan(if (key.side == 0) 0.8f else 1.3f), 0, 1, SPAN_EXCLUSIVE_EXCLUSIVE)
+    private fun cap(key: Key, small: Boolean, compact: Boolean) = TextView(this).apply {
+        val symbolOnly = compact && key.side != 0 && '\n' in key.label
+        val label = if (symbolOnly) key.label.substringBefore('\n') else key.label
+        val corner = key.side != 0 && !symbolOnly
+        val twoLines = '\n' in label
+        text = if (key.hint.isNotEmpty()) letters(key) else SpannableStringBuilder(label).apply {
+            if (twoLines) setSpan(RelativeSizeSpan(if (corner) 1.3f else 0.8f), 0, 1, SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         contentDescription = key.name
         // Fixed to the key, not the font-size setting: larger text would be cut off.
-        setTextSize(COMPLEX_UNIT_DIP, if (small || key.side != 0) 11f else if (twoLines) 15f else 18f)
-        if (twoLines) setLineSpacing(dp(if (key.side == 0) 3f else 7f).toFloat(), 1f)
+        val size = if (small || corner) 11f to 15f else if (twoLines) 15f to 17f else 18f to 23f
+        setTextSize(COMPLEX_UNIT_DIP, if (compact) size.second else size.first)
+        if (twoLines) setLineSpacing(dp(if (corner) 7f else if (compact) 0f else 3f).toFloat(), 1f)
         maxLines = if (twoLines) 2 else 1
-        gravity = if (key.side == 0) Gravity.CENTER else Gravity.BOTTOM or if (key.side < 0) Gravity.START else Gravity.END
+        gravity = if (!corner) Gravity.CENTER else Gravity.BOTTOM or if (key.side < 0) Gravity.START else Gravity.END
         style(KEY, KEY_PRESSED)
-        if (small) setPadding(0, 0, 0, 0)
+        if (!corner) setPadding(0, 0, 0, 0)
         val isModifier = key.code >= FIRST_MODIFIER
         if (isModifier) modifierKeys[key.code] = this
         if (key.code == CAPS_LOCK) capsKey = this
+        if (key.hint.isNotEmpty()) letterKeys[key] = this
         holdable { down ->
             if (isModifier) sticky.modifier(key.code, down, pressed.all { it >= FIRST_MODIFIER }, SystemClock.uptimeMillis())
             else if (down) sticky.used()
@@ -354,6 +478,7 @@ class MainActivity : Activity() {
     private fun dp(value: Float) = (value * resources.displayMetrics.density).roundToInt()
 
     private companion object {
+        const val SPACE = 0xFF08090B.toInt()
         const val CASE_TOP = 0xFF26292D.toInt()
         const val CASE_BOTTOM = 0xFF303338.toInt()
         const val WELL = 0xFF212428.toInt()
@@ -367,6 +492,13 @@ class MainActivity : Activity() {
         const val HINT = 0xFFA8ABAB.toInt()
         const val GAP = 2f
         const val PAD_ROWS = 3.2f
+        const val PAD_WIDTH = 5.2f
+        const val MIN_STRETCH = 0.8f
+        const val MAX_STRETCH = 2.2f
+        const val KEY_DP = 56f
+        const val COMPACT_BELOW = 0.72f
+        const val MAX_PUSH = 10f
+        val KEY_ROWS = ROWS.sumOf { it.height.toDouble() }.toFloat()
         const val SHIZUKU = "moe.shizuku.privileged.api"
         const val SCROLL_STEP_DP = 16f
         const val CLICK_MS = 30L

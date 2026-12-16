@@ -11,6 +11,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:resizeableActivity="true">
+            <layout android:defaultWidth="520dp" android:defaultHeight="400dp" android:gravity="bottom|center_horizontal" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

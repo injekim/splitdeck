@@ -1,8 +1,8 @@
 package app.foldkeys
 
 /**
- * [code] is the USB HID keyboard usage; 0xE0..0xE7 are the modifiers. [hint] is the smaller second
- * legend. [side] puts the legend in a corner: -1 left, 1 right. A key with [below] shares its place
+ * [code] is the USB HID keyboard usage; 0xE0..0xE7 are the modifiers. [hint] is the letter it
+ * types in Korean. [side] puts the legend in a corner: -1 left, 1 right. A key with [below] shares its place
  * with a second one, each half height; code 0 leaves that half empty. [modifier] is held along with it.
  */
 class Key(

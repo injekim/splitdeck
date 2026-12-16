@@ -3,6 +3,8 @@ package app.foldkeys
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
+import android.graphics.Point
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.ParcelFileDescriptor.AutoCloseInputStream
 import android.os.ParcelFileDescriptor.AutoCloseOutputStream
@@ -21,6 +23,12 @@ class Harness : Instrumentation() {
         check(ROWS.all { row -> abs(row.keys.sumOf { it.width.toDouble() } - ROW_WIDTH) < 0.001 }) { "key rows line up" }
 
         checkSticky()
+        val screen = Rect(0, 0, 1000, 2000)
+        check(towardsOtherApp(Rect(0, 1010, 1000, 2000), screen) == Point(0, -1)) { "bottom half" }
+        check(towardsOtherApp(Rect(0, 0, 1000, 990), screen) == Point(0, 1)) { "top half" }
+        check(towardsOtherApp(Rect(510, 0, 1000, 2000), screen) == Point(-1, 0)) { "right half" }
+        check(towardsOtherApp(Rect(100, 900, 800, 1500), screen) == null) { "floating" }
+        check(towardsOtherApp(Rect(400, 60, 1000, 1980), screen) == null) { "tall floating" }
 
         startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         Thread.sleep(Long.MAX_VALUE)
