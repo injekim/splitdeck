@@ -6,8 +6,10 @@ import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
 import android.text.style.ForegroundColorSpan
@@ -29,6 +31,9 @@ import kotlin.math.roundToInt
 class MainActivity : Activity() {
     private var hid: Hid? = null
     private val pressed = LinkedHashSet<Int>()
+    private val sticky = Sticky()
+    private val modifierKeys = LinkedHashMap<Int, View>()
+    private lateinit var capsKey: View
     private var buttons = 0
     private var pointerInside = false
     private val remainder = FloatArray(3)
@@ -102,12 +107,15 @@ class MainActivity : Activity() {
 
     private fun connect() {
         if (hid != null) return
-        if (Shizuku.checkSelfPermission() == PERMISSION_GRANTED) connected(Hid(::shizukuShell) { runOnUiThread { connected(null) } })
+        if (Shizuku.checkSelfPermission() == PERMISSION_GRANTED) connected(Hid(::shizukuShell, ::showCapsLock) { runOnUiThread { connected(null) } })
         else if (!Shizuku.shouldShowRequestPermissionRationale()) Shizuku.requestPermission(0)
     }
 
     internal fun connected(new: Hid?) {
         hid = new
+        sticky.clear()
+        showSticky()
+        showCapsLock(false)
         showStatus()
     }
 
@@ -131,12 +139,30 @@ class MainActivity : Activity() {
     }
 
     private fun press(code: Int, down: Boolean) {
-        if (if (down) pressed.add(code) else pressed.remove(code)) hid?.keyboard(keyboardReport(pressed))
+        if (if (down) pressed.add(code) else pressed.remove(code)) sendKeys()
+    }
+
+    private fun sendKeys() = hid?.keyboard(keyboardReport(pressed + sticky.held))
+
+    private fun spendSticky() {
+        if (sticky.spend()) sendKeys()
+        showSticky()
+    }
+
+    private fun showSticky() = modifierKeys.forEach { (code, view) ->
+        view.isActivated = code in sticky.held
+        view.stateDescription = if (code in sticky.locked) "locked" else if (view.isActivated) "on for the next key" else null
+    }
+
+    internal fun showCapsLock(on: Boolean) = runOnUiThread {
+        capsKey.foreground = if (on) light() else null
+        capsKey.stateDescription = if (on) "on" else "off"
     }
 
     private fun button(bit: Int, down: Boolean) {
         buttons = if (down) buttons or bit else buttons and bit.inv()
         mouse(0f, 0f, 0f)
+        if (down) sticky.used() else spendSticky()
     }
 
     /** Fractions are carried over, and moves beyond one report's ±127 are split. */
@@ -153,6 +179,7 @@ class MainActivity : Activity() {
 
     private fun releaseAll() {
         pressed.clear()
+        sticky.clear()
         buttons = 0
         hid?.keyboard(ByteArray(8))
         hid?.mouse(ByteArray(4))
@@ -161,8 +188,14 @@ class MainActivity : Activity() {
     private fun buildLayout(): View {
         pad = Trackpad(
             this,
-            move = { dx, dy -> mouse(dx, if (pointerInside) minOf(dy, 0f) else dy, 0f) },
-            scroll = { dy -> mouse(0f, 0f, dy / dp(SCROLL_STEP_DP)) },
+            move = { dx, dy ->
+                sticky.used()
+                mouse(dx, if (pointerInside) minOf(dy, 0f) else dy, 0f)
+            },
+            scroll = { dy ->
+                sticky.used()
+                mouse(0f, 0f, dy / dp(SCROLL_STEP_DP))
+            },
             click = { bit ->
                 if (hid == null) fixStatus() else {
                     button(bit, true)
@@ -243,9 +276,15 @@ class MainActivity : Activity() {
         gravity = if (key.side == 0) Gravity.CENTER else Gravity.BOTTOM or if (key.side < 0) Gravity.START else Gravity.END
         style(KEY, KEY_PRESSED)
         if (small) setPadding(0, 0, 0, 0)
+        val isModifier = key.code >= FIRST_MODIFIER
+        if (isModifier) modifierKeys[key.code] = this
+        if (key.code == CAPS_LOCK) capsKey = this
         holdable { down ->
+            if (isModifier) sticky.modifier(key.code, down, pressed.all { it >= FIRST_MODIFIER }, SystemClock.uptimeMillis())
+            else if (down) sticky.used()
             key.modifier?.let { press(it, down) }
             press(key.code, down)
+            if (isModifier) showSticky() else if (!down) spendSticky()
         }
     }
 
@@ -275,8 +314,18 @@ class MainActivity : Activity() {
         includeFontPadding = false
         setPadding(dp(6f), dp(5f), dp(6f), dp(6f))
         background = shape(
-            ColorStateList(arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf()), intArrayOf(pressed, fill)), KEY_EDGE, 6f
+            ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf(android.R.attr.state_activated), intArrayOf()),
+                intArrayOf(pressed, pressed, fill),
+            ), KEY_EDGE, 6f
         )
+    }
+
+    /** The small green light in the caps lock key's corner. */
+    private fun light() = LayerDrawable(arrayOf(GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(LIGHT) })).apply {
+        setLayerGravity(0, Gravity.TOP or Gravity.START)
+        setLayerSize(0, dp(5f), dp(5f))
+        setLayerInset(0, dp(6f), dp(6f), dp(6f), 0)
     }
 
     private fun shape(fill: ColorStateList, edge: Int, radius: Float) = GradientDrawable().apply {
@@ -296,6 +345,7 @@ class MainActivity : Activity() {
         const val KEY_PRESSED = 0xFF454D4D.toInt()
         const val KEY_EDGE = 0xFF050707.toInt()
         const val PAD = 0xFF2A2D2C.toInt()
+        const val LIGHT = 0xFF3DDC5B.toInt()
         const val LEGEND = 0xFFE6E6E6.toInt()
         const val HINT = 0xFFA8ABAB.toInt()
         const val GAP = 2f

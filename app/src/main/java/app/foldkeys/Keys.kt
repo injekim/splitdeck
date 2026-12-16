@@ -17,6 +17,9 @@ class KeyRow(val height: Float, val keys: List<Key>)
 // Proportions measured from Apple's Magic Keyboard for iPad.
 const val ROW_WIDTH = 14.3f
 
+const val CAPS_LOCK = 0x39
+const val FIRST_MODIFIER = 0xE0
+
 private fun letters(latin: String, hangul: String) =
     latin.zip(hangul) { l, h -> Key("$l", 0x04 + (l - 'A'), hint = "$h") }.toTypedArray()
 
@@ -38,7 +41,7 @@ val ROWS = listOf(
         shifted("{[", 0x2F), shifted("}]", 0x30), shifted("|\\", 0x31, 0.9f),
     )),
     KeyRow(1f, listOf(
-        Key("caps lock", 0x39, 1.65f, side = -1), *letters("ASDFGHJKL", "ㅁㄴㅇㄹㅎㅗㅓㅏㅣ"),
+        Key("caps lock", CAPS_LOCK, 1.65f, side = -1), *letters("ASDFGHJKL", "ㅁㄴㅇㄹㅎㅗㅓㅏㅣ"),
         shifted(":;", 0x33), shifted("\"'", 0x34), Key("return", 0x28, 1.65f, side = 1),
     )),
     KeyRow(1f, listOf(
@@ -55,8 +58,8 @@ val ROWS = listOf(
 
 fun keyboardReport(pressed: Collection<Int>): ByteArray {
     val report = ByteArray(8)
-    val (modifiers, keys) = pressed.partition { it >= 0xE0 }
-    modifiers.forEach { report[0] = (report[0].toInt() or (1 shl (it - 0xE0))).toByte() }
+    val (modifiers, keys) = pressed.partition { it >= FIRST_MODIFIER }
+    modifiers.forEach { report[0] = (report[0].toInt() or (1 shl (it - FIRST_MODIFIER))).toByte() }
     keys.take(6).forEachIndexed { i, code -> report[2 + i] = code.toByte() }
     return report
 }
