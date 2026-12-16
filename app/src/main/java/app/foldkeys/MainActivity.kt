@@ -21,7 +21,9 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
@@ -217,13 +219,28 @@ class MainActivity : Activity() {
             background = shape(ColorStateList.valueOf(WELL), WELL_EDGE, 10f)
             ROWS.forEach { row -> addRow(row.height, row.keys.map { keyView(it, row.height < 1f) to it.width }) }
         }
-        return column().apply {
+        val keyRows = ROWS.sumOf { it.height.toDouble() }.toFloat()
+        val deck = Deck(rows = keyRows + PAD_ROWS, edgeX = dp(18f), edgeY = dp(14f)).apply {
+            addView(keyboard, LinearLayout.LayoutParams(MATCH_PARENT, 0, keyRows).apply { setMargins(dp(6f), dp(6f), dp(6f), dp(2f)) })
+            addRow(PAD_ROWS, listOf(View(context) to 4.6f, padSpace to 5.2f, View(context) to 4.6f))
+        }
+        return FrameLayout(this).apply {
             fitsSystemWindows = true
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(CASE_TOP, CASE_BOTTOM))
-            val keyRows = ROWS.sumOf { it.height.toDouble() }.toFloat()
-            addView(keyboard, LinearLayout.LayoutParams(MATCH_PARENT, 0, keyRows).apply { setMargins(dp(6f), dp(6f), dp(6f), dp(2f)) })
-            addRow(3f, listOf(View(context) to 4.6f, padSpace to 5.2f, View(context) to 4.6f))
+            addView(deck, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         }
+    }
+
+    /** Keyboard and trackpad, as large as fits with square letter keys. The edges are the fixed margins around the keys. */
+    private inner class Deck(private val rows: Float, private val edgeX: Int, private val edgeY: Int) : LinearLayout(this@MainActivity) {
+        init { orientation = VERTICAL }
+
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            val key = minOf((MeasureSpec.getSize(widthSpec) - edgeX) / ROW_WIDTH, (MeasureSpec.getSize(heightSpec) - edgeY) / rows)
+            super.onMeasure(exactly(key * ROW_WIDTH + edgeX), exactly(key * rows + edgeY))
+        }
+
+        private fun exactly(size: Float) = MeasureSpec.makeMeasureSpec(size.toInt(), MeasureSpec.EXACTLY)
     }
 
     private fun placePad(space: View) {
@@ -337,18 +354,19 @@ class MainActivity : Activity() {
     private fun dp(value: Float) = (value * resources.displayMetrics.density).roundToInt()
 
     private companion object {
-        const val CASE_TOP = 0xFF383634.toInt()
-        const val CASE_BOTTOM = 0xFF4A4846.toInt()
-        const val WELL = 0xFF33312F.toInt()
-        const val WELL_EDGE = 0xFF4E4B48.toInt()
+        const val CASE_TOP = 0xFF26292D.toInt()
+        const val CASE_BOTTOM = 0xFF303338.toInt()
+        const val WELL = 0xFF212428.toInt()
+        const val WELL_EDGE = 0xFF383C42.toInt()
         const val KEY = 0xFF0E1313.toInt()
         const val KEY_PRESSED = 0xFF454D4D.toInt()
         const val KEY_EDGE = 0xFF050707.toInt()
-        const val PAD = 0xFF2A2D2C.toInt()
+        const val PAD = 0xFF1D2024.toInt()
         const val LIGHT = 0xFF3DDC5B.toInt()
         const val LEGEND = 0xFFE6E6E6.toInt()
         const val HINT = 0xFFA8ABAB.toInt()
         const val GAP = 2f
+        const val PAD_ROWS = 3.2f
         const val SHIZUKU = "moe.shizuku.privileged.api"
         const val SCROLL_STEP_DP = 16f
         const val CLICK_MS = 30L
