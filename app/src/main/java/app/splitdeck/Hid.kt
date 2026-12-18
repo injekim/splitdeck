@@ -1,4 +1,4 @@
-package app.foldkeys
+package app.splitdeck
 
 import rikka.shizuku.Shizuku
 import java.io.DataInputStream
@@ -10,7 +10,7 @@ import java.nio.ByteOrder
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
-const val KEYBOARD_NAME = "FoldKeys Keyboard"
+const val KEYBOARD_NAME = "splitdeck Keyboard"
 
 /**
  * A virtual keyboard and mouse, plugged in through Linux's /dev/uhid. Only the shell user may open
@@ -29,7 +29,7 @@ class Hid(
     init {
         run {
             keyboard = plug(KEYBOARD_NAME, 1, KEYBOARD_DESCRIPTOR)
-            mouse = plug("FoldKeys Mouse", 2, MOUSE_DESCRIPTOR)
+            mouse = plug("splitdeck Mouse", 2, MOUSE_DESCRIPTOR)
         }
     }
 

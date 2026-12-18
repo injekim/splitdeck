@@ -1,6 +1,6 @@
 @file:Suppress("DEPRECATION", "OVERRIDE_DEPRECATION") // Android's own preference screen: AndroidX's would be a new dependency for the same page.
 
-package app.foldkeys
+package app.splitdeck
 
 import android.app.Activity
 import android.app.UiModeManager

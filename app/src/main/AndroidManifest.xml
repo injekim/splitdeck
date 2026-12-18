@@ -8,7 +8,7 @@
     <application
         android:allowBackup="false"
         android:icon="@drawable/icon"
-        android:label="FoldKeys"
+        android:label="splitdeck"
         android:theme="@style/Theme">
         <!-- Plugging in our own virtual keyboard changes the configuration; being recreated by it would unplug it again. -->
         <activity
@@ -25,7 +25,7 @@
         </activity>
         <activity
             android:name=".SettingsActivity"
-            android:label="FoldKeys preferences"
+            android:label="Preferences"
             android:theme="@android:style/Theme.DeviceDefault.DayNight" />
         <service
             android:name=".TypingService"

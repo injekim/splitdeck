@@ -1,4 +1,4 @@
-package app.foldkeys
+package app.splitdeck
 
 import android.animation.ArgbEvaluator
 import android.annotation.SuppressLint
@@ -250,7 +250,7 @@ class MainActivity : Activity() {
             hid != null -> ""
             packageManager.getLaunchIntentForPackage(SHIZUKU) == null -> "Shizuku is needed. Tap to get it"
             !Shizuku.pingBinder() -> "Shizuku is off. Tap to start it"
-            else -> "Tap to allow FoldKeys in Shizuku"
+            else -> "Tap to allow splitdeck in Shizuku"
         }
         if (text.isNotEmpty()) pad.message.text = text
         pad.message.animate().alpha(if (text.isEmpty()) 0f else 1f)

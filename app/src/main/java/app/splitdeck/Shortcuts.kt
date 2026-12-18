@@ -1,4 +1,4 @@
-package app.foldkeys
+package app.splitdeck
 
 import android.os.Handler
 import android.os.Looper

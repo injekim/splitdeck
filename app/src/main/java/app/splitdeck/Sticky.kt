@@ -1,4 +1,4 @@
-package app.foldkeys
+package app.splitdeck
 
 /**
  * Modifiers that stay down after a tap, for typing with one hand. One tap holds it for the next key or

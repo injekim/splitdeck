@@ -1,4 +1,4 @@
-package app.foldkeys
+package app.splitdeck
 
 import android.app.Activity
 import android.app.Instrumentation
@@ -14,7 +14,7 @@ import kotlin.math.abs
 
 /**
  * Runs the app on an emulator without Shizuku, by getting the shell user from the test framework.
- * `adb shell am instrument -w app.foldkeys.test/app.foldkeys.Harness`, then use the app by touch.
+ * `adb shell am instrument -w app.splitdeck.test/app.splitdeck.Harness`, then use the app by touch.
  */
 class Harness : Instrumentation() {
     override fun onCreate(args: Bundle?) = start()

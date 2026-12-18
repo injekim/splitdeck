@@ -1,4 +1,4 @@
-package app.foldkeys
+package app.splitdeck
 
 import android.annotation.SuppressLint
 import android.content.Context

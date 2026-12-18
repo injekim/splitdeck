@@ -1,4 +1,4 @@
-package app.foldkeys
+package app.splitdeck
 
 import android.content.Context
 import android.text.InputType.*

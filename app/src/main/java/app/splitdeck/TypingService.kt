@@ -1,4 +1,4 @@
-package app.foldkeys
+package app.splitdeck
 
 import android.inputmethodservice.InputMethodService
 import android.text.InputType
@@ -7,7 +7,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 
 /**
- * Android's keyboard app while FoldKeys is on the screen. It shows nothing: English keys go to the app as they
+ * Android's keyboard app while splitdeck is on the screen. It shows nothing: English keys go to the app as they
  * are, Korean ones are put together here. Gboard keeps a Korean word open until a space, and remote desktops
  * don't send what is still open.
  */
@@ -43,7 +43,7 @@ class TypingService : InputMethodService() {
         forget()
         autocorrect?.close()
         autocorrect = if (!remote && Autocorrect.suits(info)) Autocorrect(this, ::getCurrentInputConnection) else null
-        if (!inUse) goBack() // Left selected by a crash, an update or a restart: without FoldKeys there is nothing to type with.
+        if (!inUse) goBack() // Left selected by a crash, an update or a restart: without splitdeck there is nothing to type with.
     }
 
     override fun onFinishInput() {
@@ -142,7 +142,7 @@ class TypingService : InputMethodService() {
     }
 
     companion object {
-        const val ID = "app.foldkeys/.TypingService"
+        const val ID = "app.splitdeck/.TypingService"
         const val STATE = "typing"
         /** The keyboard app to go back to. */
         const val USUAL = "usual"
@@ -161,7 +161,7 @@ class TypingService : InputMethodService() {
         var correcting = true
         var periods = true
         var capitals = true
-        /** FoldKeys is on the screen. Once it isn't, the usual keyboard app comes back. */
+        /** splitdeck is on the screen. Once it isn't, the usual keyboard app comes back. */
         var inUse = false
             set(value) {
                 field = value

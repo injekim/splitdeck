@@ -1,15 +1,15 @@
 plugins { id("com.android.application") }
 
 android {
-    namespace = "app.foldkeys"
+    namespace = "app.splitdeck"
     compileSdk = 37
     defaultConfig {
-        applicationId = "app.foldkeys"
+        applicationId = "app.splitdeck"
         minSdk = 33
         targetSdk = 37
-        versionCode = 13
-        versionName = "0.13"
-        testInstrumentationRunner = "app.foldkeys.Harness"
+        versionCode = 14
+        versionName = "0.14"
+        testInstrumentationRunner = "app.splitdeck.Harness"
     }
     // shortcut: signed with this Mac's debug key, use a real key before sharing the app with anyone.
     buildTypes { release { signingConfig = signingConfigs["debug"] } }

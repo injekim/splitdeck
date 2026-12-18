@@ -1,4 +1,4 @@
-package app.foldkeys;
+package app.splitdeck;
 
 import android.app.Activity;
 import android.os.Bundle;

@@ -1,4 +1,4 @@
-package app.foldkeys
+package app.splitdeck
 
 /**
  * [code] is the USB HID keyboard usage; 0xE0..0xE7 are the modifiers. [hint] is the letter it

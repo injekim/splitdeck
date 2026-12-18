@@ -1,4 +1,4 @@
-package app.foldkeys
+package app.splitdeck
 
 /** The Korean syllable being typed, kept as the letters pressed for it so that backspace can take back one at a time. */
 class Hangul {
