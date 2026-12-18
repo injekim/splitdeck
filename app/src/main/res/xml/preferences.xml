@@ -20,9 +20,9 @@
             android:summary="Two spaces after a word type a period and a space, in text fields on this phone. Backspace takes it back" />
         <ListPreference android:key="tap" android:title="Tapping a modifier key" android:summary="%s" android:defaultValue="NEXT"
             android:entries="@array/tap_names" android:entryValues="@array/tap_values" />
-        <ListPreference android:key="command" android:title="⌘ cmd or ⊞ win key sends" android:summary="%s" android:defaultValue="COMMAND"
+        <ListPreference android:key="command" android:title="⌘ cmd or ⊞ win key sends" android:summary="%s" android:defaultValue="QUIET"
             android:entries="@array/command_names" android:entryValues="@array/command_values" />
-        <SwitchPreference android:key="only_app" android:title="Shortcuts skip Android" android:defaultValue="false" android:dependency="own_typing"
+        <SwitchPreference android:key="only_app" android:title="Shortcuts skip Android" android:defaultValue="true" android:dependency="own_typing"
             android:summaryOn="Combinations with ⌘, ⌥ or ⌃ go straight to the app, so Android's own shortcuts don't work"
             android:summaryOff="Android uses some combinations itself, like ⌘C, and the app never gets them" />
         <SwitchPreference android:key="vibrate" android:title="Vibrate on key press" android:defaultValue="true" />

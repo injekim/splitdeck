@@ -85,7 +85,7 @@ class MainActivity : Activity() {
     private lateinit var padSpace: View
     private var imeHeight = 0
     private var sent: Set<Int> = emptySet()
-    private var command = Command.COMMAND
+    private var command = Command.QUIET
     private var windows = false
     private var koreanKeys = true
     private var ownTyping = true
@@ -128,12 +128,12 @@ class MainActivity : Activity() {
     private fun readPreferences() {
         val saved = getSharedPreferences("${packageName}_preferences", MODE_PRIVATE)
         sticky.tap = Sticky.Tap.valueOf(saved.getString("tap", "NEXT")!!)
-        command = Command.valueOf(saved.getString("command", "COMMAND")!!)
+        command = Command.valueOf(saved.getString("command", "QUIET")!!)
         windows = saved.getBoolean("windows", false)
         koreanKeys = saved.getBoolean("korean", true)
         if (!koreanKeys) TypingService.korean = false
         ownTyping = saved.getBoolean("own_typing", true)
-        onlyApp = ownTyping && saved.getBoolean("only_app", false)
+        onlyApp = ownTyping && saved.getBoolean("only_app", true)
         TypingService.correcting = saved.getBoolean("autocorrect", true)
         TypingService.capitals = saved.getBoolean("capitals", true)
         TypingService.periods = saved.getBoolean("periods", true)
