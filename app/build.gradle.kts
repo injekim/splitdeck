@@ -7,8 +7,8 @@ android {
         applicationId = "app.splitdeck"
         minSdk = 33
         targetSdk = 37
-        versionCode = 16
-        versionName = "1.0"
+        versionCode = 17
+        versionName = "1.0.1"
         testInstrumentationRunner = "app.splitdeck.Harness"
     }
     // shortcut: signed with this Mac's debug key, use a real key before sharing the app with anyone.

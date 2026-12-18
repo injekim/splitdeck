@@ -1,8 +1,8 @@
-# splitdeck
+# split/deck
 
 Split screen physical keyboard/trackpad emulator for Android foldables.
 
-<img src="screenshots/demo.gif" alt="Opening splitdeck in split screen and typing">
+<img src="screenshots/demo.gif" alt="Opening split/deck in split screen and typing">
 
 - Full keyboard with modifiers, F keys and arrows, in a Mac or Windows layout
 - Trackpad with a real mouse pointer, right click, scrolling and dragging
@@ -11,7 +11,7 @@ Split screen physical keyboard/trackpad emulator for Android foldables.
 
 | Light | Dark |
 |:---:|:---:|
-| <img src="screenshots/light.jpg" alt="splitdeck in light mode" width="380"> | <img src="screenshots/dark.jpg" alt="splitdeck in dark mode" width="380"> |
+| <img src="screenshots/light.jpg" alt="split/deck in light mode" width="380"> | <img src="screenshots/dark.jpg" alt="split/deck in dark mode" width="380"> |
 
 ## Requirements
 
@@ -21,15 +21,15 @@ Split screen physical keyboard/trackpad emulator for Android foldables.
 ## Using it
 
 1. Start Shizuku.
-2. Open splitdeck in split screen with another app, or as a floating window.
-3. Allow splitdeck in Shizuku when asked.
+2. Open split/deck in split screen with another app, or as a floating window.
+3. Allow split/deck in Shizuku when asked.
 4. Tap the other app once, then type.
 
-The keyboard and mouse are unplugged whenever splitdeck is off the screen, so the normal on-screen keyboard comes back.
+The keyboard and mouse are unplugged whenever split/deck is off the screen, so the normal on-screen keyboard comes back.
 
 ### Typing
 
-While it is on the screen, splitdeck is also Android's selected keyboard app, and 한/영 switches its language.
+While it is on the screen, split/deck is also Android's selected keyboard app, and 한/영 switches its language.
 Also supports auto-correction using phone's default spell checker.
 
 ### Trackpad
@@ -42,7 +42,7 @@ Also supports auto-correction using phone's default spell checker.
 | Move two fingers | Scroll |
 | Tap, then touch again and move | Drag |
 
-In split screen the pointer stops at the edge of splitdeck. With a floating window it can pass over it.
+In split screen the pointer stops at the edge of split/deck. With a floating window it can pass over it.
 
 ### Preferences
 

@@ -8,7 +8,7 @@
     <application
         android:allowBackup="false"
         android:icon="@drawable/icon"
-        android:label="splitdeck"
+        android:label="split/deck"
         android:theme="@style/Theme">
         <!-- Plugging in our own virtual keyboard changes the configuration; being recreated by it would unplug it again. -->
         <activity
