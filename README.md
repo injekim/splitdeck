@@ -11,7 +11,7 @@ Split screen physical keyboard/trackpad emulator for Android foldables.
 
 | Light | Dark |
 |:---:|:---:|
-| <img src="screenshots/light.jpg" alt="splitdeck in light mode"> | <img src="screenshots/dark.jpg" alt="splitdeck in dark mode"> |
+| <img src="screenshots/light.jpg" alt="splitdeck in light mode" width="380"> | <img src="screenshots/dark.jpg" alt="splitdeck in dark mode" width="380"> |
 
 ## Requirements
 
