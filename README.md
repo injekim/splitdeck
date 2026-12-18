@@ -2,14 +2,16 @@
 
 Split screen physical keyboard/trackpad emulator for Android foldables.
 
-| Light | Dark |
-|:---:|:---:|
-| <img src="screenshots/light.jpg" alt="splitdeck in light mode"> | <img src="screenshots/dark.jpg" alt="splitdeck in dark mode"> |
+<img src="screenshots/demo.gif" alt="Opening splitdeck in split screen and typing">
 
 - Full keyboard with modifiers, F keys and arrows, in a Mac or Windows layout
 - Trackpad with a real mouse pointer, right click, scrolling and dragging
 - English and Korean, with a 한/영 key
 - Light and dark themes
+
+| Light | Dark |
+|:---:|:---:|
+| <img src="screenshots/light.jpg" alt="splitdeck in light mode"> | <img src="screenshots/dark.jpg" alt="splitdeck in dark mode"> |
 
 ## Requirements
 
